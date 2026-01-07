@@ -20,10 +20,15 @@
             overflow: hidden;
         }
         .header {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background-color: #667eea;
             padding: 30px;
             text-align: center;
             color: #ffffff;
+        }
+        .header img {
+            max-width: 120px;
+            height: auto;
+            margin-bottom: 15px;
         }
         .header h1 {
             margin: 0;
@@ -71,6 +76,7 @@
 <body>
     <div class="container">
         <div class="header">
+            <img src="https://neosenth.com/logo.svg" alt="{{companyName}}" />
             <h1>{{companyName}}</h1>
         </div>
         <div class="content">

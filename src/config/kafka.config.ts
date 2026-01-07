@@ -16,6 +16,5 @@ export const consumerConfig: ConsumerConfig = {
 
 export const topics: Topics = {
   email: process.env.KAFKA_EMAIL_TOPIC || 'email-notifications',
-  otp: process.env.KAFKA_OTP_TOPIC || 'otp-notifications',
-  notifications: process.env.KAFKA_NOTIFICATIONS_TOPIC || 'notifications',
+  sms: process.env.KAFKA_SMS_TOPIC || 'sms-notifications',
 };

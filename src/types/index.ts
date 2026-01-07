@@ -71,8 +71,7 @@ export interface ConsumerConfig {
 
 export interface Topics {
   email: string;
-  otp: string;
-  notifications: string; // New unified topic
+  sms: string;
 }
 
 // ============================================

@@ -1,15 +1,19 @@
 /**
  * Example Kafka Producer
  * This demonstrates how to send messages to the comms service
+ *
+ * Environment variables:
+ *   See .env file for Kafka and topic configuration
  */
 
 import { Kafka } from 'kafkajs';
 import { EmailNotification, SmsNotification } from '../src/types';
+import { kafkaConfig, topics } from '../src/config/kafka.config';
 
 // Initialize Kafka
 const kafka = new Kafka({
+  ...kafkaConfig,
   clientId: 'example-producer',
-  brokers: ['localhost:9092'],
 });
 
 const producer = kafka.producer();
@@ -36,7 +40,7 @@ async function sendEmailOtp(email: string, otp: string) {
   };
 
   await producer.send({
-    topic: 'email-notifications',
+    topic: topics.email,
     messages: [{
       key: email,
       value: JSON.stringify(message),
@@ -63,7 +67,7 @@ async function sendSmsOtp(phone: string, otp: string) {
   };
 
   await producer.send({
-    topic: 'sms-notifications',
+    topic: topics.sms,
     messages: [{
       key: phone,
       value: JSON.stringify(message),
@@ -94,7 +98,7 @@ async function sendWelcomeEmail(email: string, userName: string) {
   };
 
   await producer.send({
-    topic: 'email-notifications',
+    topic: topics.email,
     messages: [{
       key: email,
       value: JSON.stringify(message),
@@ -126,7 +130,7 @@ async function sendPasswordResetEmail(email: string, userName: string) {
   };
 
   await producer.send({
-    topic: 'email-notifications',
+    topic: topics.email,
     messages: [{
       key: email,
       value: JSON.stringify(message),
@@ -142,30 +146,31 @@ async function sendPasswordResetEmail(email: string, userName: string) {
 async function main() {
   try {
     console.log('Connecting to Kafka...');
+    console.log(`Brokers: ${kafkaConfig.brokers.join(', ')}`);
     await producer.connect();
     console.log('✓ Connected to Kafka\n');
 
     // Example 1: Send Email OTP
-    console.log('1. Sending Email OTP...');
+    console.log(`1. Sending Email OTP to topic: ${topics.email}...`);
     await sendEmailOtp('user@example.com', '123456');
 
     // Wait a bit between messages
     await new Promise(resolve => setTimeout(resolve, 1000));
 
     // Example 2: Send SMS OTP
-    console.log('\n2. Sending SMS OTP...');
+    console.log(`\n2. Sending SMS OTP to topic: ${topics.sms}...`);
     await sendSmsOtp('+916302982475', '654321');
 
     await new Promise(resolve => setTimeout(resolve, 1000));
 
     // Example 3: Send Welcome Email
-    console.log('\n3. Sending Welcome Email...');
+    console.log(`\n3. Sending Welcome Email to topic: ${topics.email}...`);
     await sendWelcomeEmail('newuser@example.com', 'Jane Doe');
 
     await new Promise(resolve => setTimeout(resolve, 1000));
 
     // Example 4: Send Password Reset Email
-    console.log('\n4. Sending Password Reset Email...');
+    console.log(`\n4. Sending Password Reset Email to topic: ${topics.email}...`);
     await sendPasswordResetEmail('user@example.com', 'John Smith');
 
     console.log('\n✓ All messages sent successfully!');

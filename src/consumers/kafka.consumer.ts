@@ -1,16 +1,18 @@
-import { Kafka, Consumer, EachMessagePayload } from 'kafkajs';
+import { Kafka, Consumer, Admin, EachMessagePayload } from 'kafkajs';
 import { kafkaConfig, consumerConfig, topics } from '../config/kafka.config';
 import { handleEmailMessage } from '../handlers/email.handler';
-import { handleOtpMessage } from '../handlers/otp.handler';
+import { handleSmsMessage } from '../handlers/sms.handler';
 
 export class KafkaConsumerService {
   private kafka: Kafka;
   private consumer: Consumer;
+  private admin: Admin;
   private isConnected: boolean;
 
   constructor() {
     this.kafka = new Kafka(kafkaConfig);
     this.consumer = this.kafka.consumer(consumerConfig);
+    this.admin = this.kafka.admin();
     this.isConnected = false;
   }
 
@@ -26,9 +28,59 @@ export class KafkaConsumerService {
     }
   }
 
+  async ensureTopicsExist(): Promise<void> {
+    const topicsToCreate = [topics.email, topics.sms];
+
+    try {
+      await this.admin.connect();
+      console.log('[Kafka Admin] Connected successfully');
+
+      // Fetch existing topics
+      const existingTopics = await this.admin.listTopics();
+      console.log('[Kafka Admin] Existing topics:', existingTopics);
+
+      // Filter out topics that already exist
+      const missingTopics = topicsToCreate.filter(
+        (topic) => !existingTopics.includes(topic)
+      );
+
+      if (missingTopics.length === 0) {
+        console.log('[Kafka Admin] All required topics already exist');
+      } else {
+        console.log('[Kafka Admin] Creating missing topics:', missingTopics);
+
+        await this.admin.createTopics({
+          topics: missingTopics.map((topic) => ({
+            topic,
+            numPartitions: 1,
+            replicationFactor: 1,
+          })),
+          waitForLeaders: true,
+        });
+
+        console.log('[Kafka Admin] ✓ Topics created successfully:', missingTopics);
+      }
+
+      await this.admin.disconnect();
+      console.log('[Kafka Admin] Disconnected');
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      console.error('[Kafka Admin] ❌ Failed to ensure topics exist:', errorMessage);
+
+      // Try to disconnect admin even if there was an error
+      try {
+        await this.admin.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+
+      throw error;
+    }
+  }
+
   async subscribe(): Promise<void> {
     try {
-      const topicsToSubscribe = [topics.email, topics.otp];
+      const topicsToSubscribe = [topics.email, topics.sms];
 
       console.log('[Kafka Consumer] Subscribing to topics:', topicsToSubscribe);
 
@@ -39,19 +91,19 @@ export class KafkaConsumerService {
       });
       console.log(`[Kafka Consumer] ✓ Subscribed to topic: ${topics.email}`);
 
-      // Subscribe to OTP topic
+      // Subscribe to SMS topic
       await this.consumer.subscribe({
-        topic: topics.otp,
+        topic: topics.sms,
         fromBeginning: false,
       });
-      console.log(`[Kafka Consumer] ✓ Subscribed to topic: ${topics.otp}`);
+      console.log(`[Kafka Consumer] ✓ Subscribed to topic: ${topics.sms}`);
 
       console.log('[Kafka Consumer] Successfully subscribed to all topics');
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       console.error('[Kafka Consumer] ❌ Subscription failed:', errorMessage);
-      console.error('[Kafka Consumer] Make sure all topics exist in Kafka');
-      console.error('[Kafka Consumer] Expected topics:', [topics.email, topics.otp]);
+      console.error('[Kafka Consumer] Make sure Kafka is running');
+      console.error('[Kafka Consumer] Expected topics:', [topics.email, topics.sms]);
       throw error;
     }
   }
@@ -78,9 +130,9 @@ export class KafkaConsumerService {
             if (topic === topics.email) {
               console.log('[Kafka Consumer] → Routing to Email Handler');
               await handleEmailMessage(message);
-            } else if (topic === topics.otp) {
-              console.log('[Kafka Consumer] → Routing to OTP Handler');
-              await handleOtpMessage(message);
+            } else if (topic === topics.sms) {
+              console.log('[Kafka Consumer] → Routing to SMS Handler');
+              await handleSmsMessage(message);
             } else {
               console.warn(`[Kafka Consumer] ⚠️  Unknown topic: ${topic}`);
             }
