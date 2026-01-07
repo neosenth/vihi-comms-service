@@ -2,16 +2,10 @@
  * Test script for sending SMS OTP via Kafka
  *
  * Usage:
- *   npx ts-node examples/test-sms-otp.ts [phone] [otp]
+ *   npx ts-node examples/test-sms-otp.ts <phone> <otp>
  *
- * Examples:
- *   npx ts-node examples/test-sms-otp.ts
- *   npx ts-node examples/test-sms-otp.ts +916302982475
+ * Example:
  *   npx ts-node examples/test-sms-otp.ts +916302982475 123456
- *
- * Environment variables:
- *   See .env file for Kafka and topic configuration
- *   TEST_PHONE - Default recipient phone number
  */
 
 import { Kafka } from 'kafkajs';
@@ -24,15 +18,16 @@ const kafka = new Kafka({
 
 const producer = kafka.producer();
 
-// Generate random 6-digit OTP
-function generateOtp(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString();
-}
-
 async function sendSmsOtp() {
   const args = process.argv.slice(2);
-  const recipientPhone = args[0] || process.env.TEST_PHONE || '+916302982475';
-  const otp = args[1] || generateOtp();
+
+  if (args.length < 2) {
+    console.error('Usage: npx ts-node examples/test-sms-otp.ts <phone> <otp>');
+    console.error('Example: npx ts-node examples/test-sms-otp.ts +916302982475 123456');
+    process.exit(1);
+  }
+
+  const [recipientPhone, otp] = args;
 
   console.log('╔═══════════════════════════════════════════╗');
   console.log('║        SMS OTP TEST - VIHI COMMS          ║');
