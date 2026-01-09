@@ -143,7 +143,7 @@ export class EmailService {
       messageId: `test-${Date.now()}`,
       timestamp: new Date().toISOString(),
       recipient: to,
-      templateName: 'otp',
+      templateName: 'NEOSENTH_OTP',
       subject: 'Test Email from VIHI Comms Service',
       data: {
         otp: '123456',

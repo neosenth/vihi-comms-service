@@ -49,7 +49,7 @@ A lightweight, production-ready Kafka consumer service for handling email and SM
   "messageId": "unique-message-id",
   "timestamp": "2024-01-06T10:00:00Z",
   "recipient": "+916302982475",
-  "templateName": "NEOSENTH_SMS_OTP",
+  "templateName": "NEOSENTH_OTP",
   "data": {
     "otp": "123456",
     "expiryMinutes": 10
@@ -148,7 +148,7 @@ await producer.send({
       timestamp: new Date().toISOString(),
       recipient: 'user@example.com',
       subject: 'Your OTP',
-      templateName: 'NEOSENTH_EMAIL_OTP',
+      templateName: 'NEOSENTH_OTP',
       fromName: 'Neosenth Auth',
       fromEmail: 'no-reply@neosenth.com',
       data: {
@@ -170,7 +170,7 @@ await producer.send({
       messageId: 'unique-id',
       timestamp: new Date().toISOString(),
       recipient: '+916302982475',
-      templateName: 'NEOSENTH_SMS_OTP',
+      templateName: 'NEOSENTH_OTP',
       data: {
         otp: '123456',
         expiryMinutes: 10

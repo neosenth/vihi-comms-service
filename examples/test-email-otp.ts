@@ -44,7 +44,7 @@ async function sendEmailOtp() {
       timestamp: new Date().toISOString(),
       recipient: recipientEmail,
       subject: 'Your Verification Code - NEOSENTH',
-      templateName: 'otp',
+      templateName: 'NEOSENTH_OTP',
       fromName: 'Neosenth Auth',
       fromEmail: 'no-reply@neosenth.com',
       data: {
@@ -59,7 +59,7 @@ async function sendEmailOtp() {
     console.log('─────────────────────────────────────────────');
     console.log(`  Recipient:  ${recipientEmail}`);
     console.log(`  OTP:        ${otp}`);
-    console.log(`  Template:   otp`);
+    console.log(`  Template:   NEOSENTH_OTP`);
     console.log(`  Expiry:     10 minutes`);
     console.log(`  Message ID: ${emailMessage.messageId}`);
     console.log('─────────────────────────────────────────────\n');

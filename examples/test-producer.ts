@@ -45,7 +45,7 @@ async function sendTestMessages() {
       timestamp: new Date().toISOString(),
       recipient: process.env.TEST_EMAIL || 'test@example.com',
       subject: 'Test Email from Kafka',
-      templateName: 'otp',
+      templateName: 'NEOSENTH_OTP',
       fromName: 'Neosenth Auth',
       fromEmail: 'no-reply@neosenth.com',
       data: {
@@ -76,7 +76,7 @@ async function sendTestMessages() {
       messageId: `test-sms-${Date.now()}`,
       timestamp: new Date().toISOString(),
       recipient: process.env.TEST_PHONE || '+916302982475',
-      templateName: 'NEOSENTH_SMS_OTP',
+      templateName: 'NEOSENTH_OTP',
       data: {
         otp: smsOtp,
         expiryMinutes: 5,

@@ -1,5 +1,11 @@
 import axios, { AxiosInstance } from 'axios';
 import { SmsNotification, ServiceResponse } from '../types';
+import {
+  isSmsOtpTemplate,
+  getSmsTemplateConfig,
+  isValidSmsTemplateName,
+  getValidSmsTemplateNames,
+} from '../config/templates.config';
 
 /**
  * 2Factor SMS Service Configuration
@@ -12,6 +18,10 @@ interface SmsConfig {
 /**
  * SMS Service
  * Handles sending SMS via 2Factor API
+ *
+ * Uses template configuration to determine which endpoint to use:
+ * - OTP templates (isOtp: true): Use 2Factor OTP API endpoint
+ * - Transactional templates (isOtp: false): Use 2Factor Transactional SMS API
  */
 export class SmsService {
   private config: SmsConfig;
@@ -35,42 +45,109 @@ export class SmsService {
   }
 
   /**
-   * Check if this is an OTP notification
+   * Create error response and log it
    */
-  private isOtpNotification(notification: SmsNotification): boolean {
-    // Check templateName for OTP-related templates
-    const lowerName = notification.templateName.toLowerCase();
-    if (lowerName.includes('otp') || lowerName.includes('verification')) {
-      return true;
-    }
-    // Default to OTP if otp is present in data
-    return !!notification.data.otp;
+  private createErrorResponse(
+    errorMessage: string,
+    recipient: string,
+    details?: any
+  ): ServiceResponse {
+    console.error('[SMS Service] Error:', {
+      recipient,
+      error: errorMessage,
+      details,
+    });
+
+    return {
+      success: false,
+      error: errorMessage,
+      details,
+    };
   }
 
   /**
    * Send SMS notification
    */
   public async sendSms(notification: SmsNotification): Promise<ServiceResponse> {
+    console.log(`[SMS Service] Sending SMS to ${notification.recipient}`);
+    console.log(`[SMS Service] Template: ${notification.templateName}`);
+
+    // Validate template exists in config
+    if (!isValidSmsTemplateName(notification.templateName)) {
+      const validTemplates = getValidSmsTemplateNames();
+      return this.createErrorResponse(
+        `Invalid SMS template: '${notification.templateName}'. Valid templates: ${validTemplates.join(', ')}`,
+        notification.recipient,
+        {
+          errorType: 'SMS_TEMPLATE_NOT_FOUND_ERROR',
+          templateName: notification.templateName,
+          validTemplates,
+        }
+      );
+    }
+
+    // Get template configuration
+    const templateConfig = getSmsTemplateConfig(notification.templateName);
+    if (!templateConfig) {
+      return this.createErrorResponse(
+        `SMS template configuration not found: '${notification.templateName}'`,
+        notification.recipient,
+        {
+          errorType: 'SMS_TEMPLATE_CONFIG_ERROR',
+          templateName: notification.templateName,
+        }
+      );
+    }
+
+    // Validate required data based on template type
+    if (templateConfig.isOtp && !notification.data.otp) {
+      return this.createErrorResponse(
+        `OTP is required for OTP template '${notification.templateName}'`,
+        notification.recipient,
+        {
+          errorType: 'SMS_VALIDATION_ERROR',
+          templateName: notification.templateName,
+          missingField: 'otp',
+        }
+      );
+    }
+
+    if (!templateConfig.isOtp && !notification.data.message) {
+      return this.createErrorResponse(
+        `Message content is required for transactional SMS template '${notification.templateName}'`,
+        notification.recipient,
+        {
+          errorType: 'SMS_VALIDATION_ERROR',
+          templateName: notification.templateName,
+          missingField: 'message',
+        }
+      );
+    }
+
+    // Format phone number (remove + if present, 2Factor expects without +)
+    const phoneNumber = notification.recipient.replace('+', '');
+
     try {
-      console.log(`[SMS Service] Sending SMS to ${notification.recipient}`);
-      console.log(`[SMS Service] Template: ${notification.templateName}`);
-
-      // Format phone number (remove + if present, 2Factor expects without +)
-      const phoneNumber = notification.recipient.replace('+', '');
-
       let response;
 
-      // Send based on whether this is an OTP notification
-      if (this.isOtpNotification(notification) && notification.data.otp) {
-        response = await this.sendOtpSmsWithTemplate(phoneNumber, notification.data.otp, notification.templateName);
+      // Use OTP endpoint for OTP templates, transactional for others
+      if (templateConfig.isOtp) {
+        console.log('[SMS Service] Using OTP endpoint');
+        response = await this.sendOtpSms(phoneNumber, notification.data.otp!, templateConfig.file);
       } else {
-        response = await this.sendTransactionalSms(phoneNumber, notification.data.message || '', notification.templateName);
+        console.log('[SMS Service] Using Transactional SMS endpoint');
+        response = await this.sendTransactionalSms(
+          phoneNumber,
+          notification.data.message!,
+          templateConfig.file
+        );
       }
 
       console.log('[SMS Service] SMS sent successfully:', {
         messageId: notification.messageId,
         recipient: notification.recipient,
         status: response.Status,
+        endpoint: templateConfig.isOtp ? 'OTP' : 'Transactional',
       });
 
       return {
@@ -80,39 +157,43 @@ export class SmsService {
       };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      console.error('[SMS Service] Error sending SMS:', {
-        recipient: notification.recipient,
-        error: errorMessage,
-      });
-
-      return {
-        success: false,
-        error: errorMessage,
-        details: axios.isAxiosError(error) ? error.response?.data : undefined,
-      };
+      return this.createErrorResponse(
+        `Failed to send SMS: ${errorMessage}`,
+        notification.recipient,
+        {
+          errorType: 'SMS_API_ERROR',
+          apiError: axios.isAxiosError(error) ? error.response?.data : undefined,
+        }
+      );
     }
   }
 
   /**
-   * Send OTP SMS using specified template
+   * Send OTP SMS using 2Factor OTP API
+   * Endpoint: GET /API/V1/{api_key}/SMS/{phone_number}/{otp}/{template_name}
    */
-  private async sendOtpSmsWithTemplate(phoneNumber: string, otp: string, templateName: string): Promise<any> {
-    // 2Factor OTP API format:
-    // GET /API/V1/{api_key}/SMS/{phone_number}/{otp}/{template_name}
-    const url = `/${this.config.apiKey}/SMS/${phoneNumber}/${otp}/${templateName}`;
+  private async sendOtpSms(
+    phoneNumber: string,
+    otp: string,
+    twoFactorTemplateName: string
+  ): Promise<any> {
+    const url = `/${this.config.apiKey}/SMS/${phoneNumber}/${otp}/${twoFactorTemplateName}`;
 
-    console.log(`[SMS Service] Sending OTP via 2Factor: ${url}`);
+    console.log(`[SMS Service] OTP API request: ${url}`);
 
     const response = await this.axiosInstance.get(url);
     return response.data;
   }
 
   /**
-   * Send transactional SMS
+   * Send transactional SMS using 2Factor Transactional API
+   * Endpoint: POST /API/V1/{api_key}/ADDON_SERVICES/SEND/TSMS
    */
-  private async sendTransactionalSms(phoneNumber: string, message: string, templateName: string): Promise<any> {
-    // 2Factor Transactional SMS API
-    // POST /API/V1/{api_key}/ADDON_SERVICES/SEND/TSMS
+  private async sendTransactionalSms(
+    phoneNumber: string,
+    message: string,
+    templateName: string
+  ): Promise<any> {
     const url = `/${this.config.apiKey}/ADDON_SERVICES/SEND/TSMS`;
 
     const payload = {
@@ -121,7 +202,7 @@ export class SmsService {
       Msg: message,
     };
 
-    console.log(`[SMS Service] Sending transactional SMS via 2Factor`);
+    console.log(`[SMS Service] Transactional SMS API request`);
 
     const response = await this.axiosInstance.post(url, payload);
     return response.data;
@@ -136,7 +217,7 @@ export class SmsService {
       messageId: `test-${Date.now()}`,
       timestamp: new Date().toISOString(),
       recipient: phoneNumber,
-      templateName: 'NEOSENTH_SMS_OTP',
+      templateName: 'NEOSENTH_OTP',
       data: {
         otp: '123456',
       },
@@ -160,6 +241,7 @@ export class SmsService {
       };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      console.error('[SMS Service] OTP verification error:', errorMessage);
       return {
         success: false,
         error: errorMessage,

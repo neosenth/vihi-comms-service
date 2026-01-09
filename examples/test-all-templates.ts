@@ -48,7 +48,7 @@ async function sendAllTemplates() {
       timestamp: new Date().toISOString(),
       recipient: recipientEmail,
       subject: 'Your Verification Code - NEOSENTH',
-      templateName: 'otp',
+      templateName: 'NEOSENTH_OTP',
       fromName: 'Neosenth Auth',
       fromEmail: 'no-reply@neosenth.com',
       data: {
@@ -60,7 +60,7 @@ async function sendAllTemplates() {
     };
 
     console.log(`📧 [1/3] Sending OTP Email to topic: ${topics.email}...`);
-    console.log(`   Template: otp | OTP: ${otpMessage.data.otp}`);
+    console.log(`   Template: NEOSENTH_OTP | OTP: ${otpMessage.data.otp}`);
     await producer.send({
       topic: topics.email,
       messages: [{ key: otpMessage.messageId, value: JSON.stringify(otpMessage) }],
@@ -77,7 +77,7 @@ async function sendAllTemplates() {
       timestamp: new Date().toISOString(),
       recipient: recipientEmail,
       subject: 'Welcome to NEOSENTH! 🎉',
-      templateName: 'welcome',
+      templateName: 'NEOSENTH_WELCOME',
       fromName: 'Neosenth Team',
       fromEmail: 'no-reply@neosenth.com',
       data: {
@@ -88,7 +88,7 @@ async function sendAllTemplates() {
     };
 
     console.log(`📧 [2/3] Sending Welcome Email to topic: ${topics.email}...`);
-    console.log(`   Template: welcome`);
+    console.log(`   Template: NEOSENTH_WELCOME`);
     await producer.send({
       topic: topics.email,
       messages: [{ key: welcomeMessage.messageId, value: JSON.stringify(welcomeMessage) }],
@@ -105,7 +105,7 @@ async function sendAllTemplates() {
       timestamp: new Date().toISOString(),
       recipient: recipientEmail,
       subject: 'Password Reset Request - NEOSENTH',
-      templateName: 'password_reset',
+      templateName: 'NEOSENTH_PASSWORD_RESET',
       fromName: 'Neosenth Security',
       fromEmail: 'no-reply@neosenth.com',
       data: {
@@ -118,7 +118,7 @@ async function sendAllTemplates() {
     };
 
     console.log(`📧 [3/3] Sending Password Reset Email to topic: ${topics.email}...`);
-    console.log(`   Template: password_reset | OTP: ${resetMessage.data.otp}`);
+    console.log(`   Template: NEOSENTH_PASSWORD_RESET | OTP: ${resetMessage.data.otp}`);
     await producer.send({
       topic: topics.email,
       messages: [{ key: resetMessage.messageId, value: JSON.stringify(resetMessage) }],

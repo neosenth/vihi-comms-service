@@ -13,11 +13,16 @@ export interface BaseNotification {
 
 /**
  * Email notification
+ *
+ * Available template names (from templates.config.ts):
+ * - NEOSENTH_OTP: OTP verification emails
+ * - NEOSENTH_WELCOME: Welcome email for new users
+ * - NEOSENTH_PASSWORD_RESET: Password reset emails
  */
 export interface EmailNotification extends BaseNotification {
   type: 'email';
   recipient: string; // Email address
-  templateName: string; // Template name (e.g., 'NEOSENTH_EMAIL_OTP')
+  templateName: string; // Template name (e.g., 'NEOSENTH_OTP', 'NEOSENTH_WELCOME', 'NEOSENTH_PASSWORD_RESET')
   subject: string;
   fromName?: string; // Sender display name
   fromEmail?: string; // Sender email address
@@ -38,7 +43,7 @@ export interface EmailNotification extends BaseNotification {
 export interface SmsNotification extends BaseNotification {
   type: 'sms';
   recipient: string; // Phone number with country code (e.g., +916302982475)
-  templateName: string; // Template name (e.g., 'NEOSENTH_SMS_OTP')
+  templateName: string; // Template name (e.g., 'NEOSENTH_OTP')
   data: {
     otp?: string;
     message?: string;

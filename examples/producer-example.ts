@@ -28,7 +28,7 @@ async function sendEmailOtp(email: string, otp: string) {
     timestamp: new Date().toISOString(),
     recipient: email,
     subject: 'Your OTP Code - NEOSENTH',
-    templateName: 'otp',
+    templateName: 'NEOSENTH_OTP',
     fromName: 'Neosenth Auth',
     fromEmail: 'no-reply@neosenth.com',
     data: {
@@ -59,7 +59,7 @@ async function sendSmsOtp(phone: string, otp: string) {
     messageId: `sms-${Date.now()}`,
     timestamp: new Date().toISOString(),
     recipient: phone,
-    templateName: 'NEOSENTH_SMS_OTP',
+    templateName: 'NEOSENTH_OTP',
     data: {
       otp,
       expiryMinutes: 10,
@@ -87,7 +87,7 @@ async function sendWelcomeEmail(email: string, userName: string) {
     timestamp: new Date().toISOString(),
     recipient: email,
     subject: 'Welcome to NEOSENTH!',
-    templateName: 'welcome',
+    templateName: 'NEOSENTH_WELCOME',
     fromName: 'NEOSENTH',
     fromEmail: 'hello@neosenth.com',
     data: {
@@ -118,7 +118,7 @@ async function sendPasswordResetEmail(email: string, userName: string) {
     timestamp: new Date().toISOString(),
     recipient: email,
     subject: 'Password Reset Request - NEOSENTH',
-    templateName: 'password_reset',
+    templateName: 'NEOSENTH_PASSWORD_RESET',
     fromName: 'NEOSENTH Security',
     fromEmail: 'security@neosenth.com',
     data: {
