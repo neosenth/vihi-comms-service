@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+
+# Build output (will be built in Docker)
+dist/
+
+# Git
+.git
+.gitignore
+
+# IDE
+.idea
+.vscode
+*.swp
+*.swo
+
+# Environment files (should be mounted at runtime)
+.env
+.env.*
+!.env.example
+
+# Documentation
+*.md
+
+# CI/CD
+.gitea/
+.github/
+
+# Local dev files
+*.log
+coverage/
+
+# Examples and tests
+examples/
+
+# Docker compose files
+docker-compose*.yaml
+docker-compose*.yml
+
