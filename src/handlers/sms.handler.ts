@@ -40,7 +40,20 @@ export async function handleSmsMessage(message: KafkaMessage): Promise<ServiceRe
 
   // Parse message
   try {
-    notification = JSON.parse(message.value!.toString());
+    const parsedValue = JSON.parse(message.value!.toString());
+
+    // Verify CloudEvent
+    if (parsedValue.specversion !== '1.0' || !parsedValue.data) {
+      throw new Error('Invalid CloudEvent format or missing data');
+    }
+
+    console.log('[SMS Handler] Processing CloudEvent:', {
+      type: parsedValue.type,
+      source: parsedValue.source,
+      id: parsedValue.id
+    });
+
+    notification = parsedValue.data as SmsNotification;
   } catch (parseError) {
     return createErrorResponse(
       'Failed to parse SMS notification message',

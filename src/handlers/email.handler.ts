@@ -40,7 +40,21 @@ export async function handleEmailMessage(message: KafkaMessage): Promise<Service
 
   // Parse message
   try {
-    notification = JSON.parse(message.value!.toString());
+    // Parse message
+    const parsedValue = JSON.parse(message.value!.toString());
+
+    // Verify CloudEvent
+    if (parsedValue.specversion !== '1.0' || !parsedValue.data) {
+      throw new Error('Invalid CloudEvent format or missing data');
+    }
+
+    console.log('[Email Handler] Processing CloudEvent:', {
+      type: parsedValue.type,
+      source: parsedValue.source,
+      id: parsedValue.id
+    });
+
+    notification = parsedValue.data as EmailNotification;
   } catch (parseError) {
     return createErrorResponse(
       'Failed to parse email notification message',
