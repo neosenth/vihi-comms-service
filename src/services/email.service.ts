@@ -27,8 +27,8 @@ export class EmailService {
   constructor() {
     this.config = {
       host: process.env.SMTP_HOST || 'smtp.xsenth.com',
-      port: parseInt(process.env.SMTP_PORT || '465', 10),
-      secure: process.env.SMTP_SECURE === 'true' || process.env.SMTP_PORT === '465',
+      port: parseInt(process.env.SMTP_PORT || '587', 10),
+      secure: process.env.SMTP_SECURE === 'true', // false for 587 (STARTTLS), true for 465 (implicit TLS)
       auth: {
         user: process.env.SMTP_USER || 'neosmtp',
         pass: process.env.SMTP_PASSWORD || 'neosen8@xsenth',
