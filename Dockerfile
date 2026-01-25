@@ -38,9 +38,6 @@ RUN npm ci --only=production && npm cache clean --force
 # Copy built files from builder
 COPY --from=builder /app/dist ./dist
 
-# Copy email templates
-COPY --from=builder /app/src/templates ./src/templates
-
 # Change ownership to non-root user
 RUN chown -R vihi:vihi /app
 
