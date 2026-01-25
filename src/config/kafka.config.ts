@@ -15,6 +15,6 @@ export const consumerConfig: ConsumerConfig = {
 };
 
 export const topics: Topics = {
-  email: process.env.KAFKA_EMAIL_TOPIC || 'email-notifications',
-  sms: process.env.KAFKA_SMS_TOPIC || 'sms-notifications',
+  email: process.env.KAFKA_EMAIL_TOPIC || 'vihi.notification.email.commands.v1',
+  sms: process.env.KAFKA_SMS_TOPIC || 'vihi.notification.sms.commands.v1',
 };
