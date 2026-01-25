@@ -28,56 +28,6 @@ export class KafkaConsumerService {
     }
   }
 
-  async ensureTopicsExist(): Promise<void> {
-    const topicsToCreate = [topics.email, topics.sms];
-
-    try {
-      await this.admin.connect();
-      console.log('[Kafka Admin] Connected successfully');
-
-      // Fetch existing topics
-      const existingTopics = await this.admin.listTopics();
-      console.log('[Kafka Admin] Existing topics:', existingTopics);
-
-      // Filter out topics that already exist
-      const missingTopics = topicsToCreate.filter(
-        (topic) => !existingTopics.includes(topic)
-      );
-
-      if (missingTopics.length === 0) {
-        console.log('[Kafka Admin] All required topics already exist');
-      } else {
-        console.log('[Kafka Admin] Creating missing topics:', missingTopics);
-
-        await this.admin.createTopics({
-          topics: missingTopics.map((topic) => ({
-            topic,
-            numPartitions: 1,
-            replicationFactor: 1,
-          })),
-          waitForLeaders: true,
-        });
-
-        console.log('[Kafka Admin] ✓ Topics created successfully:', missingTopics);
-      }
-
-      await this.admin.disconnect();
-      console.log('[Kafka Admin] Disconnected');
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      console.error('[Kafka Admin] ❌ Failed to ensure topics exist:', errorMessage);
-
-      // Try to disconnect admin even if there was an error
-      try {
-        await this.admin.disconnect();
-      } catch {
-        // Ignore disconnect errors
-      }
-
-      throw error;
-    }
-  }
-
   async subscribe(): Promise<void> {
     try {
       const topicsToSubscribe = [topics.email, topics.sms];

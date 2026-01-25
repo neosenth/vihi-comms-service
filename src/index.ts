@@ -38,8 +38,6 @@ async function startService(): Promise<void> {
   try {
     console.log('[Service] Starting VIHI Communication Service...');
 
-    // Ensure required Kafka topics exist (auto-create if missing)
-    await consumerService.ensureTopicsExist();
 
     // Connect to Kafka
     await consumerService.connect();
