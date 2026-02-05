@@ -1,11 +1,11 @@
 import axios, { AxiosInstance } from 'axios';
 import { SmsNotification, ServiceResponse } from '../types';
 import {
-  isSmsOtpTemplate,
   getSmsTemplateConfig,
   isValidSmsTemplateName,
   getValidSmsTemplateNames,
 } from '../config/templates.config';
+import { isMockMode } from '../config/mock.config';
 
 /**
  * 2Factor SMS Service Configuration
@@ -41,7 +41,11 @@ export class SmsService {
       },
     });
 
-    console.log('[SMS Service] Initialized with 2Factor API');
+    if (isMockMode()) {
+      console.log('[SMS Service] MOCK mode enabled - SMS will not be sent');
+    } else {
+      console.log('[SMS Service] Initialized with 2Factor API');
+    }
   }
 
   /**
@@ -69,6 +73,21 @@ export class SmsService {
    * Send SMS notification
    */
   public async sendSms(notification: SmsNotification): Promise<ServiceResponse> {
+    if (isMockMode()) {
+      const mockMessageId = `mock-sms-${Date.now()}`;
+      console.log('[SMS Service] [MOCK] Incoming SMS request:', JSON.stringify({
+        recipient: notification.recipient,
+        templateName: notification.templateName,
+        data: notification.data,
+        messageId: notification.messageId,
+      }, null, 2));
+      return {
+        success: true,
+        messageId: mockMessageId,
+        details: { mocked: true },
+      };
+    }
+
     console.log(`[SMS Service] Sending SMS to ${notification.recipient}`);
     console.log(`[SMS Service] Template: ${notification.templateName}`);
 
@@ -231,6 +250,11 @@ export class SmsService {
    * 2Factor provides OTP verification API
    */
   public async verifyOtp(sessionId: string, otp: string): Promise<ServiceResponse> {
+    if (isMockMode()) {
+      console.log('[SMS Service] [MOCK] OTP verify request:', JSON.stringify({ sessionId, otp }, null, 2));
+      return { success: true, details: { mocked: true } };
+    }
+
     try {
       const url = `/${this.config.apiKey}/SMS/VERIFY/${sessionId}/${otp}`;
       const response = await this.axiosInstance.get(url);

@@ -1,6 +1,7 @@
 import nodemailer, { Transporter } from 'nodemailer';
 import { EmailNotification, ServiceResponse } from '../types';
 import { templateService } from './template.service';
+import { isMockMode } from '../config/mock.config';
 
 /**
  * Email Service Configuration
@@ -21,7 +22,7 @@ interface EmailConfig {
  * Handles sending emails via SMTP using nodemailer
  */
 export class EmailService {
-  private transporter: Transporter;
+  private transporter: Transporter | null;
   private config: EmailConfig;
 
   constructor() {
@@ -36,8 +37,13 @@ export class EmailService {
       from: process.env.SMTP_FROM || 'no-reply@neosenth.com',
     };
 
-    this.transporter = this.createTransporter();
-    this.verifyConnection();
+    if (isMockMode()) {
+      this.transporter = null;
+      console.log('[Email Service] MOCK mode enabled - emails will not be sent');
+    } else {
+      this.transporter = this.createTransporter();
+      this.verifyConnection();
+    }
   }
 
   /**
@@ -56,9 +62,10 @@ export class EmailService {
   }
 
   /**
-   * Verify SMTP connection
+   * Verify SMTP connection (skipped in mock mode)
    */
   private async verifyConnection(): Promise<void> {
+    if (!this.transporter) return;
     try {
       await this.transporter.verify();
       console.log('[Email Service] SMTP connection verified successfully');
@@ -88,6 +95,22 @@ export class EmailService {
    * Send email notification
    */
   public async sendEmail(notification: EmailNotification): Promise<ServiceResponse> {
+    if (isMockMode()) {
+      const mockMessageId = `mock-email-${Date.now()}`;
+      console.log('[Email Service] [MOCK] Incoming email request:', JSON.stringify({
+        recipient: notification.recipient,
+        subject: notification.subject,
+        templateName: notification.templateName,
+        data: notification.data,
+        messageId: notification.messageId,
+      }, null, 2));
+      return {
+        success: true,
+        messageId: mockMessageId,
+        details: { mocked: true },
+      };
+    }
+
     try {
       console.log(`[Email Service] Sending email to ${notification.recipient}`);
       console.log(`[Email Service] Template: ${notification.templateName}`);
@@ -99,7 +122,7 @@ export class EmailService {
       const fromAddress = this.buildFromAddress(notification);
 
       // Send email
-      const info = await this.transporter.sendMail({
+      const info = await this.transporter!.sendMail({
         from: fromAddress,
         to: notification.recipient,
         subject: notification.subject,
@@ -160,8 +183,10 @@ export class EmailService {
    * Close transporter connection
    */
   public close(): void {
-    this.transporter.close();
-    console.log('[Email Service] SMTP connection closed');
+    if (this.transporter) {
+      this.transporter.close();
+      console.log('[Email Service] SMTP connection closed');
+    }
   }
 }
 

@@ -1,4 +1,5 @@
 import { KafkaConsumerService } from './consumers/kafka.consumer';
+import { isMockMode } from './config/mock.config';
 
 // Initialize consumer service
 const consumerService = new KafkaConsumerService();
@@ -37,7 +38,9 @@ process.on('unhandledRejection', (reason: unknown, promise: Promise<unknown>) =>
 async function startService(): Promise<void> {
   try {
     console.log('[Service] Starting VIHI Communication Service...');
-
+    if (isMockMode()) {
+      console.log('[Service] MOCK mode enabled - emails and SMS will not be sent');
+    }
 
     // Connect to Kafka
     await consumerService.connect();
