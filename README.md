@@ -225,6 +225,10 @@ Consumer Service (this repo)
     └─ OTP Handler → SMS Service → 2Factor API → 📱 SMS
 ```
 
+## Kubernetes deployment
+
+This service is a **Kafka-only consumer** and does not expose an HTTP server. In K8s manifests, **liveness and readiness probes are intentionally omitted**. To get Kubernetes to restart the pod on failure, you can add a minimal HTTP health endpoint to the service and then configure `livenessProbe` / `readinessProbe` in the deployment.
+
 ## License
 
 ISC
