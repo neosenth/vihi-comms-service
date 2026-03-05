@@ -29,38 +29,17 @@ services:
       timeout: 5s
       retries: 5
 
-  kafka:
-    image: confluentinc/cp-kafka:8.0.3
-    container_name: vihi-kafka
+  nats:
+    image: nats:2.11-alpine
+    container_name: vihi-nats
     ports:
-      - "9092:9092"
-    environment:
-      KAFKA_KRAFT_MODE_ENABLED: "true"
-      KAFKA_PROCESS_ROLES: "broker,controller"
-      KAFKA_NODE_ID: 1
-      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
-      KAFKA_CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
-      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@vihi-kafka:9093"
-      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
-      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-      KAFKA_DEFAULT_REPLICATION_FACTOR: 1
+      - "4222:4222"
+      - "8222:8222"
+    command: ["-js", "-m", "8222", "--store_dir", "/data"]
     volumes:
-      - ./compose-data/kafka:/var/lib/kafka/data
+      - ./compose-data/nats:/data
     healthcheck:
-      test:
-        [
-          "CMD",
-          "kafka-broker-api-versions",
-          "--bootstrap-server",
-          "localhost:9092",
-        ]
+      test: ["CMD-SHELL", "nc -z localhost 4222"]
       interval: 10s
       timeout: 5s
       retries: 5

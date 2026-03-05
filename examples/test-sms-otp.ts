@@ -1,5 +1,5 @@
 /**
- * Test script for sending SMS OTP via Kafka
+ * Test script for sending SMS OTP via NATS
  *
  * Usage:
  *   npx ts-node examples/test-sms-otp.ts <phone> <otp>
@@ -8,15 +8,10 @@
  *   npx ts-node examples/test-sms-otp.ts +916302982475 123456
  */
 
-import { Kafka } from 'kafkajs';
-import { kafkaConfig, topics } from '../src/config/kafka.config';
+import { connect, StringCodec } from 'nats';
+import { natsConfig, subjects } from '../src/config/nats.config';
 
-const kafka = new Kafka({
-  ...kafkaConfig,
-  clientId: 'test-sms-producer',
-});
-
-const producer = kafka.producer();
+const codec = StringCodec();
 
 async function sendSmsOtp() {
   const args = process.argv.slice(2);
@@ -34,9 +29,16 @@ async function sendSmsOtp() {
   console.log('╚═══════════════════════════════════════════╝\n');
 
   try {
-    await producer.connect();
-    console.log('✓ Producer connected to Kafka');
-    console.log(`  Brokers: ${kafkaConfig.brokers.join(', ')}\n`);
+    const nc = await connect({
+      servers: natsConfig.servers,
+      name: 'test-sms-producer',
+      timeout: natsConfig.timeout,
+      maxReconnectAttempts: natsConfig.maxReconnectAttempts,
+      reconnectTimeWait: natsConfig.reconnectTimeWait,
+    });
+    const js = nc.jetstream();
+    console.log('✓ Publisher connected to NATS');
+    console.log(`  Servers: ${natsConfig.servers.join(', ')}\n`);
 
     const smsMessage = {
       type: 'sms',
@@ -59,22 +61,24 @@ async function sendSmsOtp() {
     console.log(`  Message ID: ${smsMessage.messageId}`);
     console.log('─────────────────────────────────────────────\n');
 
-    console.log(`📤 Sending to Kafka topic: ${topics.sms}...`);
-    await producer.send({
-      topic: topics.sms,
-      messages: [
-        {
-          key: smsMessage.messageId,
-          value: JSON.stringify(smsMessage),
-        },
-      ],
-    });
+    const smsEvent = {
+      specversion: '1.0',
+      id: `evt-sms-otp-${Date.now()}`,
+      source: 'vihi-comms-service.examples.test-sms-otp',
+      type: 'vihi.notification.sms.commands.v1',
+      time: new Date().toISOString(),
+      datacontenttype: 'application/json',
+      data: smsMessage,
+    };
+
+    console.log(`📤 Sending to NATS subject: ${subjects.sms}...`);
+    await js.publish(subjects.sms, codec.encode(JSON.stringify(smsEvent)));
 
     console.log('\n✅ SMS OTP sent successfully!');
     console.log('   Check your comms service logs for processing status.');
     console.log(`   Check phone: ${recipientPhone}\n`);
 
-    await producer.disconnect();
+    await nc.drain();
   } catch (error) {
     console.error('\n❌ Error sending SMS OTP:', error);
     process.exit(1);

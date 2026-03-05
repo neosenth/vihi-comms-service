@@ -1,27 +1,40 @@
 /**
- * Example Kafka Producer
- * This demonstrates how to send messages to the comms service
- *
- * Environment variables:
- *   See .env file for Kafka and topic configuration
+ * Example NATS Publisher
+ * This demonstrates how to send CloudEvents to the comms service.
  */
 
-import { Kafka } from 'kafkajs';
+import { connect, JetStreamClient, NatsConnection, StringCodec } from 'nats';
 import { EmailNotification, SmsNotification } from '../src/types';
-import { kafkaConfig, topics } from '../src/config/kafka.config';
+import { natsConfig, subjects } from '../src/config/nats.config';
 
-// Initialize Kafka
-const kafka = new Kafka({
-  ...kafkaConfig,
-  clientId: 'example-producer',
-});
+const codec = StringCodec();
 
-const producer = kafka.producer();
+interface CloudEvent<T> {
+  specversion: '1.0';
+  id: string;
+  source: string;
+  type: string;
+  time: string;
+  datacontenttype: 'application/json';
+  data: T;
+}
+
+function toCloudEvent<T>(type: string, data: T): CloudEvent<T> {
+  return {
+    specversion: '1.0',
+    id: `evt-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    source: 'vihi-comms-service.examples.producer',
+    type,
+    time: new Date().toISOString(),
+    datacontenttype: 'application/json',
+    data,
+  };
+}
 
 /**
  * Send Email OTP
  */
-async function sendEmailOtp(email: string, otp: string) {
+async function sendEmailOtp(js: JetStreamClient, email: string, otp: string) {
   const message: EmailNotification = {
     type: 'email',
     messageId: `email-${Date.now()}`,
@@ -39,13 +52,8 @@ async function sendEmailOtp(email: string, otp: string) {
     },
   };
 
-  await producer.send({
-    topic: topics.email,
-    messages: [{
-      key: email,
-      value: JSON.stringify(message),
-    }],
-  });
+  const event = toCloudEvent('vihi.notification.email.commands.v1', message);
+  await js.publish(subjects.email, codec.encode(JSON.stringify(event)));
 
   console.log(`✓ Email OTP sent to ${email}`);
 }
@@ -53,7 +61,7 @@ async function sendEmailOtp(email: string, otp: string) {
 /**
  * Send SMS OTP
  */
-async function sendSmsOtp(phone: string, otp: string) {
+async function sendSmsOtp(js: JetStreamClient, phone: string, otp: string) {
   const message: SmsNotification = {
     type: 'sms',
     messageId: `sms-${Date.now()}`,
@@ -66,13 +74,8 @@ async function sendSmsOtp(phone: string, otp: string) {
     },
   };
 
-  await producer.send({
-    topic: topics.sms,
-    messages: [{
-      key: phone,
-      value: JSON.stringify(message),
-    }],
-  });
+  const event = toCloudEvent('vihi.notification.sms.commands.v1', message);
+  await js.publish(subjects.sms, codec.encode(JSON.stringify(event)));
 
   console.log(`✓ SMS OTP sent to ${phone}`);
 }
@@ -80,7 +83,11 @@ async function sendSmsOtp(phone: string, otp: string) {
 /**
  * Send Welcome Email
  */
-async function sendWelcomeEmail(email: string, userName: string) {
+async function sendWelcomeEmail(
+  js: JetStreamClient,
+  email: string,
+  userName: string
+) {
   const message: EmailNotification = {
     type: 'email',
     messageId: `welcome-${Date.now()}`,
@@ -97,13 +104,8 @@ async function sendWelcomeEmail(email: string, userName: string) {
     },
   };
 
-  await producer.send({
-    topic: topics.email,
-    messages: [{
-      key: email,
-      value: JSON.stringify(message),
-    }],
-  });
+  const event = toCloudEvent('vihi.notification.email.commands.v1', message);
+  await js.publish(subjects.email, codec.encode(JSON.stringify(event)));
 
   console.log(`✓ Welcome email sent to ${email}`);
 }
@@ -111,7 +113,11 @@ async function sendWelcomeEmail(email: string, userName: string) {
 /**
  * Send Password Reset Email
  */
-async function sendPasswordResetEmail(email: string, userName: string) {
+async function sendPasswordResetEmail(
+  js: JetStreamClient,
+  email: string,
+  userName: string
+) {
   const message: EmailNotification = {
     type: 'email',
     messageId: `reset-${Date.now()}`,
@@ -129,13 +135,8 @@ async function sendPasswordResetEmail(email: string, userName: string) {
     },
   };
 
-  await producer.send({
-    topic: topics.email,
-    messages: [{
-      key: email,
-      value: JSON.stringify(message),
-    }],
-  });
+  const event = toCloudEvent('vihi.notification.email.commands.v1', message);
+  await js.publish(subjects.email, codec.encode(JSON.stringify(event)));
 
   console.log(`✓ Password reset email sent to ${email}`);
 }
@@ -144,34 +145,42 @@ async function sendPasswordResetEmail(email: string, userName: string) {
  * Main function - demonstrates all notification types
  */
 async function main() {
+  let nc: NatsConnection | null = null;
   try {
-    console.log('Connecting to Kafka...');
-    console.log(`Brokers: ${kafkaConfig.brokers.join(', ')}`);
-    await producer.connect();
-    console.log('✓ Connected to Kafka\n');
+    console.log('Connecting to NATS...');
+    console.log(`Servers: ${natsConfig.servers.join(', ')}`);
+    nc = await connect({
+      servers: natsConfig.servers,
+      name: 'example-producer',
+      timeout: natsConfig.timeout,
+      maxReconnectAttempts: natsConfig.maxReconnectAttempts,
+      reconnectTimeWait: natsConfig.reconnectTimeWait,
+    });
+    const js = nc.jetstream();
+    console.log('✓ Connected to NATS\n');
 
     // Example 1: Send Email OTP
-    console.log(`1. Sending Email OTP to topic: ${topics.email}...`);
-    await sendEmailOtp('user@example.com', '123456');
+    console.log(`1. Sending Email OTP to subject: ${subjects.email}...`);
+    await sendEmailOtp(js, 'user@example.com', '123456');
 
     // Wait a bit between messages
     await new Promise(resolve => setTimeout(resolve, 1000));
 
     // Example 2: Send SMS OTP
-    console.log(`\n2. Sending SMS OTP to topic: ${topics.sms}...`);
-    await sendSmsOtp('+916302982475', '654321');
+    console.log(`\n2. Sending SMS OTP to subject: ${subjects.sms}...`);
+    await sendSmsOtp(js, '+916302982475', '654321');
 
     await new Promise(resolve => setTimeout(resolve, 1000));
 
     // Example 3: Send Welcome Email
-    console.log(`\n3. Sending Welcome Email to topic: ${topics.email}...`);
-    await sendWelcomeEmail('newuser@example.com', 'Jane Doe');
+    console.log(`\n3. Sending Welcome Email to subject: ${subjects.email}...`);
+    await sendWelcomeEmail(js, 'newuser@example.com', 'Jane Doe');
 
     await new Promise(resolve => setTimeout(resolve, 1000));
 
     // Example 4: Send Password Reset Email
-    console.log(`\n4. Sending Password Reset Email to topic: ${topics.email}...`);
-    await sendPasswordResetEmail('user@example.com', 'John Smith');
+    console.log(`\n4. Sending Password Reset Email to subject: ${subjects.email}...`);
+    await sendPasswordResetEmail(js, 'user@example.com', 'John Smith');
 
     console.log('\n✓ All messages sent successfully!');
     console.log('\nCheck the consumer service logs to see the messages being processed.');
@@ -179,8 +188,10 @@ async function main() {
   } catch (error) {
     console.error('Error:', error);
   } finally {
-    await producer.disconnect();
-    console.log('\n✓ Disconnected from Kafka');
+    if (nc) {
+      await nc.drain();
+    }
+    console.log('\n✓ Disconnected from NATS');
   }
 }
 

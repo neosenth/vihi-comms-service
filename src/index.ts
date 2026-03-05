@@ -1,8 +1,8 @@
-import { KafkaConsumerService } from './consumers/kafka.consumer';
+import { NatsConsumerService } from './consumers/nats.consumer';
 import { isMockMode } from './config/mock.config';
 
 // Initialize consumer service
-const consumerService = new KafkaConsumerService();
+const consumerService = new NatsConsumerService();
 
 // Graceful shutdown handler
 const gracefulShutdown = async (signal: string): Promise<void> => {
@@ -42,10 +42,10 @@ async function startService(): Promise<void> {
       console.log('[Service] MOCK mode enabled - emails and SMS will not be sent');
     }
 
-    // Connect to Kafka
+    // Connect to NATS
     await consumerService.connect();
 
-    // Subscribe to topics
+    // Subscribe to subjects
     await consumerService.subscribe();
 
     // Start consuming messages

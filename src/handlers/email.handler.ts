@@ -1,4 +1,3 @@
-import { KafkaMessage } from 'kafkajs';
 import { EmailNotification, ServiceResponse } from '../types';
 import { emailService } from '../services/email.service';
 import {
@@ -32,16 +31,15 @@ function createErrorResponse(
 
 /**
  * Email Handler
- * Processes email notification messages from Kafka
+ * Processes email notification messages from NATS
  * Logs errors and returns error responses instead of throwing to allow continued message processing
  */
-export async function handleEmailMessage(message: KafkaMessage): Promise<ServiceResponse> {
+export async function handleEmailMessage(messageValue: string): Promise<ServiceResponse> {
   let notification: EmailNotification;
 
   // Parse message
   try {
-    // Parse message
-    const parsedValue = JSON.parse(message.value!.toString());
+    const parsedValue = JSON.parse(messageValue);
 
     // Verify CloudEvent
     if (parsedValue.specversion !== '1.0' || !parsedValue.data) {
@@ -59,7 +57,7 @@ export async function handleEmailMessage(message: KafkaMessage): Promise<Service
     return createErrorResponse(
       'Failed to parse email notification message',
       'EMAIL_PARSE_ERROR',
-      { rawValue: message.value?.toString()?.substring(0, 100) }
+      { rawValue: messageValue.substring(0, 100) }
     );
   }
 

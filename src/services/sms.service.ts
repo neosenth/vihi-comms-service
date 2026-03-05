@@ -27,9 +27,18 @@ export class SmsService {
   private config: SmsConfig;
   private axiosInstance: AxiosInstance;
 
+  private static requireEnv(name: string): string {
+    const value = process.env[name]?.trim();
+    if (!value) {
+      throw new Error(`[SMS Service] Missing required environment variable: ${name}`);
+    }
+    return value;
+  }
+
   constructor() {
+    const mock = isMockMode();
     this.config = {
-      apiKey: process.env.TWO_FACTOR_API_KEY || 'eea63388-29f7-11ec-a13b-0200cd936042',
+      apiKey: mock ? (process.env.TWO_FACTOR_API_KEY || 'mock-api-key') : SmsService.requireEnv('TWO_FACTOR_API_KEY'),
       baseUrl: process.env.TWO_FACTOR_BASE_URL || 'https://2factor.in/API/V1',
     };
 
@@ -41,7 +50,7 @@ export class SmsService {
       },
     });
 
-    if (isMockMode()) {
+    if (mock) {
       console.log('[SMS Service] MOCK mode enabled - SMS will not be sent');
     } else {
       console.log('[SMS Service] Initialized with 2Factor API');
@@ -198,7 +207,7 @@ export class SmsService {
   ): Promise<any> {
     const url = `/${this.config.apiKey}/SMS/${phoneNumber}/${otp}/${twoFactorTemplateName}`;
 
-    console.log(`[SMS Service] OTP API request: ${url}`);
+    console.log('[SMS Service] OTP API request issued');
 
     const response = await this.axiosInstance.get(url);
     return response.data;
@@ -257,6 +266,7 @@ export class SmsService {
 
     try {
       const url = `/${this.config.apiKey}/SMS/VERIFY/${sessionId}/${otp}`;
+      console.log('[SMS Service] OTP verification request issued');
       const response = await this.axiosInstance.get(url);
 
       return {

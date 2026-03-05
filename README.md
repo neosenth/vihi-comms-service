@@ -1,10 +1,10 @@
 # VIHI Comms Service
 
-A lightweight, production-ready Kafka consumer service for handling email and SMS notifications with support for custom templates and providers.
+A lightweight, production-ready NATS JetStream consumer service for handling email and SMS notifications with support for custom templates and providers.
 
 ## Features
 
-- **Kafka Consumer**: Subscribes to multiple topics for email and SMS notifications
+- **NATS Consumer**: Subscribes to multiple subjects for email and SMS notifications
 - **Email Support**: SMTP integration with customizable HTML templates (Handlebars)
 - **SMS Support**: 2Factor API integration for OTP and transactional SMS
 - **Template System**: Pre-built templates for OTP, welcome emails, password reset
@@ -18,7 +18,7 @@ A lightweight, production-ready Kafka consumer service for handling email and SM
 
 #### Email Notification
 
-**Kafka Message:**
+**CloudEvent Message:**
 ```json
 {
   "type": "email",
@@ -42,7 +42,7 @@ A lightweight, production-ready Kafka consumer service for handling email and SM
 
 #### SMS Notification
 
-**Kafka Message:**
+**CloudEvent Message:**
 ```json
 {
   "type": "sms",
@@ -98,12 +98,13 @@ cp docker-compose.example.yaml docker-compose.yaml
 ### Start Services
 
 ```bash
-# Start Kafka and other services
+# Start NATS and other services
 docker compose up -d
 
-# Create required Kafka topics
-docker exec vihi-kafka kafka-topics --bootstrap-server localhost:9092 --create --topic email-notifications --partitions 1 --replication-factor 1 --if-not-exists
-docker exec vihi-kafka kafka-topics --bootstrap-server localhost:9092 --create --topic sms-notifications --partitions 1 --replication-factor 1 --if-not-exists
+# Provision required JetStream stream
+nats --server nats://localhost:4222 stream add NOTIFICATION_COMMANDS \
+  --subjects "vihi.notification.email.commands.v1" "vihi.notification.sms.commands.v1" \
+  --storage file --retention limits --defaults
 
 # Start service
 npm run dev
@@ -128,21 +129,21 @@ npx tsx examples/test-producer.ts
 ### From Your Application
 
 ```typescript
-import { Kafka } from 'kafkajs';
+import { connect, StringCodec } from 'nats';
 
-const kafka = new Kafka({
-  clientId: 'my-app',
-  brokers: ['localhost:9092']
-});
-
-const producer = kafka.producer();
-await producer.connect();
+const nc = await connect({ servers: ['nats://localhost:4222'] });
+const js = nc.jetstream();
+const codec = StringCodec();
 
 // Send email notification
-await producer.send({
-  topic: 'email-notifications',
-  messages: [{
-    value: JSON.stringify({
+await js.publish('vihi.notification.email.commands.v1', codec.encode(JSON.stringify({
+  specversion: '1.0',
+  id: 'evt-email-1',
+  source: 'my-app',
+  type: 'vihi.notification.email.commands.v1',
+  time: new Date().toISOString(),
+  datacontenttype: 'application/json',
+  data: {
       type: 'email',
       messageId: 'unique-id',
       timestamp: new Date().toISOString(),
@@ -157,15 +158,18 @@ await producer.send({
         companyName: 'NEOSENTH',
         expiryMinutes: 10
       }
-    })
-  }]
-});
+    }
+  })));
 
 // Send SMS notification
-await producer.send({
-  topic: 'sms-notifications',
-  messages: [{
-    value: JSON.stringify({
+await js.publish('vihi.notification.sms.commands.v1', codec.encode(JSON.stringify({
+  specversion: '1.0',
+  id: 'evt-sms-1',
+  source: 'my-app',
+  type: 'vihi.notification.sms.commands.v1',
+  time: new Date().toISOString(),
+  datacontenttype: 'application/json',
+  data: {
       type: 'sms',
       messageId: 'unique-id',
       timestamp: new Date().toISOString(),
@@ -175,11 +179,10 @@ await producer.send({
         otp: '123456',
         expiryMinutes: 10
       }
-    })
-  }]
-});
+    }
+  })));
 
-await producer.disconnect();
+await nc.drain();
 ```
 
 ## Monitoring
@@ -187,11 +190,9 @@ await producer.disconnect();
 Check consumer status:
 
 ```bash
-# List consumer groups
-docker exec vihi-kafka kafka-consumer-groups --bootstrap-server localhost:9092 --list
-
-# View consumer group details
-docker exec vihi-kafka kafka-consumer-groups --bootstrap-server localhost:9092 --describe --group comms-service-group
+# List streams and consumers
+nats --server nats://localhost:4222 stream ls
+nats --server nats://localhost:4222 consumer ls NOTIFICATION_COMMANDS
 ```
 
 ## Message Output Preview
@@ -216,9 +217,9 @@ Your OTP is 123456. Valid for 10 minutes.
 ```
 Producer App
     ↓
-Kafka Topics
-    ├─ email-notifications
-    └─ sms-notifications
+NATS Subjects
+    ├─ vihi.notification.email.commands.v1
+    └─ vihi.notification.sms.commands.v1
     ↓
 Consumer Service (this repo)
     ├─ Email Handler → Template Service → SMTP Server → 📧 Email
@@ -227,7 +228,7 @@ Consumer Service (this repo)
 
 ## Kubernetes deployment
 
-This service is a **Kafka-only consumer** and does not expose an HTTP server. In K8s manifests, **liveness and readiness probes are intentionally omitted**. To get Kubernetes to restart the pod on failure, you can add a minimal HTTP health endpoint to the service and then configure `livenessProbe` / `readinessProbe` in the deployment.
+This service is a **NATS-only consumer** and does not expose an HTTP server. In K8s manifests, **liveness and readiness probes are intentionally omitted**. To get Kubernetes to restart the pod on failure, you can add a minimal HTTP health endpoint to the service and then configure `livenessProbe` / `readinessProbe` in the deployment.
 
 ## License
 

@@ -1,4 +1,3 @@
-import { KafkaMessage } from 'kafkajs';
 import { SmsNotification, ServiceResponse } from '../types';
 import { smsService } from '../services/sms.service';
 import {
@@ -32,15 +31,15 @@ function createErrorResponse(
 
 /**
  * SMS Handler
- * Processes SMS notification messages from Kafka
+ * Processes SMS notification messages from NATS
  * Logs errors and returns error responses instead of throwing to allow continued message processing
  */
-export async function handleSmsMessage(message: KafkaMessage): Promise<ServiceResponse> {
+export async function handleSmsMessage(messageValue: string): Promise<ServiceResponse> {
   let notification: SmsNotification;
 
   // Parse message
   try {
-    const parsedValue = JSON.parse(message.value!.toString());
+    const parsedValue = JSON.parse(messageValue);
 
     // Verify CloudEvent
     if (parsedValue.specversion !== '1.0' || !parsedValue.data) {
@@ -58,7 +57,7 @@ export async function handleSmsMessage(message: KafkaMessage): Promise<ServiceRe
     return createErrorResponse(
       'Failed to parse SMS notification message',
       'SMS_PARSE_ERROR',
-      { rawValue: message.value?.toString()?.substring(0, 100) }
+      { rawValue: messageValue.substring(0, 100) }
     );
   }
 

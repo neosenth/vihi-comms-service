@@ -10,6 +10,7 @@ interface EmailConfig {
   host: string;
   port: number;
   secure: boolean; // true for 465, false for other ports (587 with STARTTLS)
+  rejectUnauthorized: boolean;
   auth: {
     user: string;
     pass: string;
@@ -25,19 +26,29 @@ export class EmailService {
   private transporter: Transporter | null;
   private config: EmailConfig;
 
+  private static requireEnv(name: string): string {
+    const value = process.env[name]?.trim();
+    if (!value) {
+      throw new Error(`[Email Service] Missing required environment variable: ${name}`);
+    }
+    return value;
+  }
+
   constructor() {
+    const mock = isMockMode();
     this.config = {
       host: process.env.SMTP_HOST || 'smtp.xsenth.com',
       port: parseInt(process.env.SMTP_PORT || '587', 10),
       secure: process.env.SMTP_SECURE === 'true', // false for 587 (STARTTLS), true for 465 (implicit TLS)
+      rejectUnauthorized: process.env.SMTP_TLS_INSECURE_SKIP_VERIFY !== 'true',
       auth: {
-        user: process.env.SMTP_USER || 'neosmtp',
-        pass: process.env.SMTP_PASSWORD || 'neosen8@xsenth',
+        user: mock ? (process.env.SMTP_USER || 'mock-user') : EmailService.requireEnv('SMTP_USER'),
+        pass: mock ? (process.env.SMTP_PASSWORD || 'mock-password') : EmailService.requireEnv('SMTP_PASSWORD'),
       },
       from: process.env.SMTP_FROM || 'no-reply@neosenth.com',
     };
 
-    if (isMockMode()) {
+    if (mock) {
       this.transporter = null;
       console.log('[Email Service] MOCK mode enabled - emails will not be sent');
     } else {
@@ -56,7 +67,7 @@ export class EmailService {
       secure: this.config.secure,
       auth: this.config.auth,
       tls: {
-        rejectUnauthorized: false, // For development; set to true in production
+        rejectUnauthorized: this.config.rejectUnauthorized,
       },
     });
   }

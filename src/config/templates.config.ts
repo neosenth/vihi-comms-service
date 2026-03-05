@@ -2,7 +2,7 @@
  * Communication Templates Configuration
  * Maps template names to their configurations for both Email and SMS
  *
- * Usage: When sending notifications via Kafka, use the template name in the message.
+ * Usage: When sending notifications via NATS, use the template name in the message.
  * Example: templateName: 'NEOSENTH_OTP' (for both email and SMS OTPs)
  */
 
@@ -31,7 +31,7 @@ export interface TemplateVariable {
  * Template configuration
  */
 export interface TemplateConfig {
-  /** Template name used in Kafka messages */
+  /** Template name used in NATS messages */
   name: string;
   /** Corresponding template file name (for email) or template ID (for SMS) */
   file: string;
@@ -58,7 +58,7 @@ export interface VariableValidationError {
 
 /**
  * Email template mappings
- * Key: Template name (used in Kafka messages)
+ * Key: Template name (used in NATS messages)
  * Value: Configuration including file name, description, and required variables
  */
 export const emailTemplates: Record<string, TemplateConfig> = {
@@ -168,7 +168,7 @@ export const emailTemplates: Record<string, TemplateConfig> = {
 
 /**
  * SMS template mappings
- * Key: Template name (used in Kafka messages)
+ * Key: Template name (used in NATS messages)
  * Value: Configuration including template ID (for 2Factor API), description, and required variables
  *
  * NOTE: SMS templates are registered on the 2Factor platform.

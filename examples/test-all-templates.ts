@@ -1,5 +1,5 @@
 /**
- * Test script for sending all email templates via Kafka
+ * Test script for sending all email templates via NATS
  *
  * Usage:
  *   npx ts-node examples/test-all-templates.ts [email]
@@ -9,19 +9,14 @@
  *   npx ts-node examples/test-all-templates.ts user@example.com
  *
  * Environment variables:
- *   See .env file for Kafka and topic configuration
+ *   See .env file for NATS and subject configuration
  *   TEST_EMAIL - Default recipient email
  */
 
-import { Kafka } from 'kafkajs';
-import { kafkaConfig, topics } from '../src/config/kafka.config';
+import { connect, StringCodec } from 'nats';
+import { natsConfig, subjects } from '../src/config/nats.config';
 
-const kafka = new Kafka({
-  ...kafkaConfig,
-  clientId: 'test-templates-producer',
-});
-
-const producer = kafka.producer();
+const codec = StringCodec();
 
 // Generate random 6-digit OTP
 function generateOtp(): string {
@@ -37,9 +32,16 @@ async function sendAllTemplates() {
   console.log('╚═══════════════════════════════════════════╝\n');
 
   try {
-    await producer.connect();
-    console.log('✓ Producer connected to Kafka');
-    console.log(`  Brokers: ${kafkaConfig.brokers.join(', ')}\n`);
+    const nc = await connect({
+      servers: natsConfig.servers,
+      name: 'test-templates-producer',
+      timeout: natsConfig.timeout,
+      maxReconnectAttempts: natsConfig.maxReconnectAttempts,
+      reconnectTimeWait: natsConfig.reconnectTimeWait,
+    });
+    const js = nc.jetstream();
+    console.log('✓ Publisher connected to NATS');
+    console.log(`  Servers: ${natsConfig.servers.join(', ')}\n`);
 
     // 1. OTP Template
     const otpMessage = {
@@ -59,12 +61,19 @@ async function sendAllTemplates() {
       },
     };
 
-    console.log(`📧 [1/3] Sending OTP Email to topic: ${topics.email}...`);
+    const otpEvent = {
+      specversion: '1.0',
+      id: `evt-template-otp-${Date.now()}`,
+      source: 'vihi-comms-service.examples.test-all-templates',
+      type: 'vihi.notification.email.commands.v1',
+      time: new Date().toISOString(),
+      datacontenttype: 'application/json',
+      data: otpMessage,
+    };
+
+    console.log(`📧 [1/3] Sending OTP Email to subject: ${subjects.email}...`);
     console.log(`   Template: NEOSENTH_OTP | OTP: ${otpMessage.data.otp}`);
-    await producer.send({
-      topic: topics.email,
-      messages: [{ key: otpMessage.messageId, value: JSON.stringify(otpMessage) }],
-    });
+    await js.publish(subjects.email, codec.encode(JSON.stringify(otpEvent)));
     console.log('   ✓ Sent!\n');
 
     // Small delay between messages
@@ -87,12 +96,19 @@ async function sendAllTemplates() {
       },
     };
 
-    console.log(`📧 [2/3] Sending Welcome Email to topic: ${topics.email}...`);
+    const welcomeEvent = {
+      specversion: '1.0',
+      id: `evt-template-welcome-${Date.now()}`,
+      source: 'vihi-comms-service.examples.test-all-templates',
+      type: 'vihi.notification.email.commands.v1',
+      time: new Date().toISOString(),
+      datacontenttype: 'application/json',
+      data: welcomeMessage,
+    };
+
+    console.log(`📧 [2/3] Sending Welcome Email to subject: ${subjects.email}...`);
     console.log(`   Template: NEOSENTH_WELCOME`);
-    await producer.send({
-      topic: topics.email,
-      messages: [{ key: welcomeMessage.messageId, value: JSON.stringify(welcomeMessage) }],
-    });
+    await js.publish(subjects.email, codec.encode(JSON.stringify(welcomeEvent)));
     console.log('   ✓ Sent!\n');
 
     // Small delay between messages
@@ -117,12 +133,19 @@ async function sendAllTemplates() {
       },
     };
 
-    console.log(`📧 [3/3] Sending Password Reset Email to topic: ${topics.email}...`);
+    const resetEvent = {
+      specversion: '1.0',
+      id: `evt-template-reset-${Date.now()}`,
+      source: 'vihi-comms-service.examples.test-all-templates',
+      type: 'vihi.notification.email.commands.v1',
+      time: new Date().toISOString(),
+      datacontenttype: 'application/json',
+      data: resetMessage,
+    };
+
+    console.log(`📧 [3/3] Sending Password Reset Email to subject: ${subjects.email}...`);
     console.log(`   Template: NEOSENTH_PASSWORD_RESET | OTP: ${resetMessage.data.otp}`);
-    await producer.send({
-      topic: topics.email,
-      messages: [{ key: resetMessage.messageId, value: JSON.stringify(resetMessage) }],
-    });
+    await js.publish(subjects.email, codec.encode(JSON.stringify(resetEvent)));
     console.log('   ✓ Sent!\n');
 
     console.log('═══════════════════════════════════════════');
@@ -131,7 +154,7 @@ async function sendAllTemplates() {
     console.log(`\nRecipient: ${recipientEmail}`);
     console.log('Check your comms service logs for processing status.\n');
 
-    await producer.disconnect();
+    await nc.drain();
   } catch (error) {
     console.error('\n❌ Error sending test emails:', error);
     process.exit(1);

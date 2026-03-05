@@ -1,24 +1,19 @@
 /**
- * Test script for sending both Email and SMS notifications via Kafka
+ * Test script for sending both Email and SMS notifications via NATS
  *
  * Usage:
  *   npx ts-node examples/test-producer.ts
  *
  * Environment variables:
- *   See .env file for Kafka and topic configuration
+ *   See .env file for NATS and subject configuration
  *   TEST_EMAIL - Default recipient email
  *   TEST_PHONE - Default recipient phone number
  */
 
-import { Kafka } from 'kafkajs';
-import { kafkaConfig, topics } from '../src/config/kafka.config';
+import { connect, StringCodec } from 'nats';
+import { natsConfig, subjects } from '../src/config/nats.config';
 
-const kafka = new Kafka({
-  ...kafkaConfig,
-  clientId: 'test-producer',
-});
-
-const producer = kafka.producer();
+const codec = StringCodec();
 
 // Generate random 6-digit OTP
 function generateOtp(): string {
@@ -31,9 +26,16 @@ async function sendTestMessages() {
   console.log('╚═══════════════════════════════════════════╝\n');
 
   try {
-    await producer.connect();
-    console.log('✓ Producer connected to Kafka');
-    console.log(`  Brokers: ${kafkaConfig.brokers.join(', ')}\n`);
+    const nc = await connect({
+      servers: natsConfig.servers,
+      name: 'test-producer',
+      timeout: natsConfig.timeout,
+      maxReconnectAttempts: natsConfig.maxReconnectAttempts,
+      reconnectTimeWait: natsConfig.reconnectTimeWait,
+    });
+    const js = nc.jetstream();
+    console.log('✓ Publisher connected to NATS');
+    console.log(`  Servers: ${natsConfig.servers.join(', ')}\n`);
 
     const emailOtp = generateOtp();
     const smsOtp = generateOtp();
@@ -44,7 +46,7 @@ async function sendTestMessages() {
       messageId: `test-email-${Date.now()}`,
       timestamp: new Date().toISOString(),
       recipient: process.env.TEST_EMAIL || 'test@example.com',
-      subject: 'Test Email from Kafka',
+      subject: 'Test Email from NATS',
       templateName: 'NEOSENTH_OTP',
       fromName: 'Neosenth Auth',
       fromEmail: 'no-reply@neosenth.com',
@@ -56,18 +58,20 @@ async function sendTestMessages() {
       },
     };
 
-    console.log(`📧 Sending email notification to topic: ${topics.email}...`);
+    const emailEvent = {
+      specversion: '1.0',
+      id: `evt-email-${Date.now()}`,
+      source: 'vihi-comms-service.examples.test-producer',
+      type: 'vihi.notification.email.commands.v1',
+      time: new Date().toISOString(),
+      datacontenttype: 'application/json',
+      data: emailMessage,
+    };
+
+    console.log(`📧 Sending email notification to subject: ${subjects.email}...`);
     console.log(`   Recipient: ${emailMessage.recipient}`);
     console.log(`   OTP: ${emailOtp}`);
-    await producer.send({
-      topic: topics.email,
-      messages: [
-        {
-          key: emailMessage.messageId,
-          value: JSON.stringify(emailMessage),
-        },
-      ],
-    });
+    await js.publish(subjects.email, codec.encode(JSON.stringify(emailEvent)));
     console.log('   ✓ Email notification sent\n');
 
     // Test SMS Message
@@ -83,18 +87,20 @@ async function sendTestMessages() {
       },
     };
 
-    console.log(`📱 Sending SMS notification to topic: ${topics.sms}...`);
+    const smsEvent = {
+      specversion: '1.0',
+      id: `evt-sms-${Date.now()}`,
+      source: 'vihi-comms-service.examples.test-producer',
+      type: 'vihi.notification.sms.commands.v1',
+      time: new Date().toISOString(),
+      datacontenttype: 'application/json',
+      data: smsMessage,
+    };
+
+    console.log(`📱 Sending SMS notification to subject: ${subjects.sms}...`);
     console.log(`   Recipient: ${smsMessage.recipient}`);
     console.log(`   OTP: ${smsOtp}`);
-    await producer.send({
-      topic: topics.sms,
-      messages: [
-        {
-          key: smsMessage.messageId,
-          value: JSON.stringify(smsMessage),
-        },
-      ],
-    });
+    await js.publish(subjects.sms, codec.encode(JSON.stringify(smsEvent)));
     console.log('   ✓ SMS notification sent\n');
 
     console.log('═══════════════════════════════════════════');
@@ -102,7 +108,7 @@ async function sendTestMessages() {
     console.log('═══════════════════════════════════════════');
     console.log('\nCheck your consumer logs to see the messages being processed.');
 
-    await producer.disconnect();
+    await nc.drain();
   } catch (error) {
     console.error('❌ Error sending test messages:', error);
     process.exit(1);

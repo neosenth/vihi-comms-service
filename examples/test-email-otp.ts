@@ -1,5 +1,5 @@
 /**
- * Test script for sending Email OTP via Kafka
+ * Test script for sending Email OTP via NATS
  *
  * Usage:
  *   npx ts-node examples/test-email-otp.ts <email> <otp>
@@ -8,15 +8,10 @@
  *   npx ts-node examples/test-email-otp.ts user@example.com 123456
  */
 
-import { Kafka } from 'kafkajs';
-import { kafkaConfig, topics } from '../src/config/kafka.config';
+import { connect, StringCodec } from 'nats';
+import { natsConfig, subjects } from '../src/config/nats.config';
 
-const kafka = new Kafka({
-  ...kafkaConfig,
-  clientId: 'test-email-producer',
-});
-
-const producer = kafka.producer();
+const codec = StringCodec();
 
 async function sendEmailOtp() {
   const args = process.argv.slice(2);
@@ -34,9 +29,16 @@ async function sendEmailOtp() {
   console.log('╚═══════════════════════════════════════════╝\n');
 
   try {
-    await producer.connect();
-    console.log('✓ Producer connected to Kafka');
-    console.log(`  Brokers: ${kafkaConfig.brokers.join(', ')}\n`);
+    const nc = await connect({
+      servers: natsConfig.servers,
+      name: 'test-email-producer',
+      timeout: natsConfig.timeout,
+      maxReconnectAttempts: natsConfig.maxReconnectAttempts,
+      reconnectTimeWait: natsConfig.reconnectTimeWait,
+    });
+    const js = nc.jetstream();
+    console.log('✓ Publisher connected to NATS');
+    console.log(`  Servers: ${natsConfig.servers.join(', ')}\n`);
 
     const emailMessage = {
       type: 'email',
@@ -64,22 +66,24 @@ async function sendEmailOtp() {
     console.log(`  Message ID: ${emailMessage.messageId}`);
     console.log('─────────────────────────────────────────────\n');
 
-    console.log(`📤 Sending to Kafka topic: ${topics.email}...`);
-    await producer.send({
-      topic: topics.email,
-      messages: [
-        {
-          key: emailMessage.messageId,
-          value: JSON.stringify(emailMessage),
-        },
-      ],
-    });
+    const emailEvent = {
+      specversion: '1.0',
+      id: `evt-email-otp-${Date.now()}`,
+      source: 'vihi-comms-service.examples.test-email-otp',
+      type: 'vihi.notification.email.commands.v1',
+      time: new Date().toISOString(),
+      datacontenttype: 'application/json',
+      data: emailMessage,
+    };
+
+    console.log(`📤 Sending to NATS subject: ${subjects.email}...`);
+    await js.publish(subjects.email, codec.encode(JSON.stringify(emailEvent)));
 
     console.log('\n✅ Email OTP sent successfully!');
     console.log('   Check your comms service logs for processing status.');
     console.log(`   Check inbox: ${recipientEmail}\n`);
 
-    await producer.disconnect();
+    await nc.drain();
   } catch (error) {
     console.error('\n❌ Error sending email OTP:', error);
     process.exit(1);

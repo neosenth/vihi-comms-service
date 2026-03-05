@@ -58,23 +58,23 @@ export interface SmsNotification extends BaseNotification {
 export type NotificationMessage = EmailNotification | SmsNotification;
 
 // ============================================
-// Kafka Configuration Types
+// Messaging Configuration Types
 // ============================================
 
-export interface KafkaConfig {
-  clientId: string;
-  brokers: string[];
-  connectionTimeout: number;
-  requestTimeout: number;
+export interface NatsConfig {
+  servers: string[];
+  authToken: string;
+  name: string;
+  timeout: number;
+  maxReconnectAttempts: number;
+  reconnectTimeWait: number;
 }
 
 export interface ConsumerConfig {
-  groupId: string;
-  sessionTimeout: number;
-  heartbeatInterval: number;
+  durableName: string;
 }
 
-export interface Topics {
+export interface Subjects {
   email: string;
   sms: string;
 }
