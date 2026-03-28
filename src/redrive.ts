@@ -78,32 +78,46 @@ async function redriveSubject(
 
   resetIdleTimer();
   try {
-    for await (const message of sub) {
-      resetIdleTimer();
-      const payload = codec.decode(message.data);
-      const envelope = JSON.parse(payload) as DlqEnvelope;
-      if (!envelope.data?.originalPayload || !envelope.data?.originalSubject) {
+    try {
+      for await (const message of sub) {
+        resetIdleTimer();
+        const payload = codec.decode(message.data);
+        const envelope = JSON.parse(payload) as DlqEnvelope;
+        if (!envelope.data?.originalPayload || !envelope.data?.originalSubject) {
+          message.ack();
+          continue;
+        }
+        if (args.dryRun) {
+          console.log(`[DLQ Redrive] dry-run would republish ${envelope.data.kind} command from ${subject}`);
+        } else {
+          await js.publish(envelope.data.originalSubject, codec.encode(envelope.data.originalPayload));
+          console.log(`[DLQ Redrive] republished ${envelope.data.kind} command from ${subject}`);
+        }
         message.ack();
-        continue;
+        count += 1;
+        if (count >= args.limit) {
+          sub.unsubscribe();
+          break;
+        }
       }
-      if (args.dryRun) {
-        console.log(`[DLQ Redrive] dry-run would republish ${envelope.data.kind} command from ${subject}`);
-      } else {
-        await js.publish(envelope.data.originalSubject, codec.encode(envelope.data.originalPayload));
-        console.log(`[DLQ Redrive] republished ${envelope.data.kind} command from ${subject}`);
-      }
-      message.ack();
-      count += 1;
-      if (count >= args.limit) {
-        sub.unsubscribe();
-        break;
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      if (!errorMessage.includes('SUB_CLOSED')) {
+        throw error;
       }
     }
   } finally {
     if (idleTimer) {
       clearTimeout(idleTimer);
     }
-    await sub.drain();
+    try {
+      await sub.drain();
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      if (!errorMessage.includes('SUB_CLOSED')) {
+        throw error;
+      }
+    }
   }
 
   return count;
