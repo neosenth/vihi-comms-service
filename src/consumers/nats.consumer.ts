@@ -9,9 +9,11 @@ import {
   NatsConnection,
   StringCodec,
 } from 'nats';
+import { randomUUID } from 'node:crypto';
 import { consumerConfig, natsConfig, subjects } from '../config/nats.config';
 import { handleEmailMessage } from '../handlers/email.handler';
 import { handleSmsMessage } from '../handlers/sms.handler';
+import { DlqEnvelope } from '../types';
 
 interface SubjectSubscription {
   kind: 'email' | 'sms';
@@ -134,10 +136,12 @@ export class NatsConsumerService {
     message: JsMsg
   ): Promise<void> {
     const messageValue = this.codec.decode(message.data);
+    const deliveryAttempts = message.info?.deliveryCount ?? 1;
 
     try {
       console.log(`\n[NATS Consumer] 📨 Received message from subject: ${subject}`, {
         sequence: message.seq,
+        deliveryAttempts,
       });
 
       if (!messageValue) {
@@ -154,6 +158,16 @@ export class NatsConsumerService {
             error: result.error,
             details: result.details,
           });
+          await this.publishDlq({
+            kind,
+            originalSubject: subject,
+            originalPayload: messageValue,
+            error: result.error || 'email handler returned failure',
+            retryable: false,
+            failureType: 'handler_failure',
+            deliveryAttempts,
+            details: result.details,
+          });
         }
       } else {
         console.log('[NATS Consumer] → Routing to SMS Handler');
@@ -161,6 +175,16 @@ export class NatsConsumerService {
         if (!result.success) {
           console.error('[NATS Consumer] SMS handler returned failure', {
             error: result.error,
+            details: result.details,
+          });
+          await this.publishDlq({
+            kind,
+            originalSubject: subject,
+            originalPayload: messageValue,
+            error: result.error || 'sms handler returned failure',
+            retryable: false,
+            failureType: 'handler_failure',
+            deliveryAttempts,
             details: result.details,
           });
         }
@@ -174,13 +198,72 @@ export class NatsConsumerService {
       console.error('[NATS Consumer] ❌ Error processing message:', {
         subject,
         sequence: message.seq,
+        deliveryAttempts,
         error: errorMessage,
         messagePreview: messageValue.substring(0, 100),
       });
 
-      // NAK unexpected runtime failures so message can be retried.
-      message.nak();
+      if (deliveryAttempts < consumerConfig.maxDeliverAttempts) {
+        message.nak();
+        return;
+      }
+
+      try {
+        await this.publishDlq({
+          kind,
+          originalSubject: subject,
+          originalPayload: messageValue,
+          error: errorMessage,
+          retryable: false,
+          failureType: 'runtime_failure',
+          deliveryAttempts,
+        });
+        message.ack();
+      } catch (dlqError) {
+        const dlqErrorMessage = dlqError instanceof Error ? dlqError.message : 'Unknown error';
+        console.error('[NATS Consumer] Failed to publish DLQ message:', {
+          subject,
+          sequence: message.seq,
+          error: dlqErrorMessage,
+        });
+        message.nak();
+      }
     }
+  }
+
+  private async publishDlq(params: {
+    kind: 'email' | 'sms';
+    originalSubject: string;
+    originalPayload: string;
+    error: string;
+    retryable: boolean;
+    failureType: 'handler_failure' | 'runtime_failure';
+    deliveryAttempts: number;
+    details?: unknown;
+  }): Promise<void> {
+    if (!this.js) {
+      throw new Error('JetStream client is not initialized');
+    }
+    const dlqSubject = params.kind === 'email' ? subjects.emailDlq : subjects.smsDlq;
+    const envelope: DlqEnvelope = {
+      specversion: '1.0',
+      type: `notification.${params.kind}.command.failed`,
+      source: natsConfig.name,
+      id: randomUUID(),
+      time: new Date().toISOString(),
+      data: {
+        kind: params.kind,
+        originalSubject: params.originalSubject,
+        dlqSubject,
+        originalPayload: params.originalPayload,
+        error: params.error,
+        retryable: params.retryable,
+        failureType: params.failureType,
+        deliveryAttempts: params.deliveryAttempts,
+        details: params.details,
+      },
+    };
+    await this.js.publish(dlqSubject, this.codec.encode(JSON.stringify(envelope)));
   }
 
   async disconnect(): Promise<void> {

@@ -17,9 +17,12 @@ export const natsConfig: NatsConfig = {
 
 export const consumerConfig: ConsumerConfig = {
   durableName: process.env.NATS_DURABLE || 'comms-service-durable',
+  maxDeliverAttempts: parseInt(process.env.NATS_MAX_DELIVER_ATTEMPTS || '5', 10),
 };
 
 export const subjects: Subjects = {
   email: process.env.NATS_SUBJECT_EMAIL || 'vihi.notification.email.commands.v1',
   sms: process.env.NATS_SUBJECT_SMS || 'vihi.notification.sms.commands.v1',
+  emailDlq: process.env.NATS_SUBJECT_EMAIL_DLQ || 'vihi.notification.email.commands.dlq.v1',
+  smsDlq: process.env.NATS_SUBJECT_SMS_DLQ || 'vihi.notification.sms.commands.dlq.v1',
 };

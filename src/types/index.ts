@@ -72,11 +72,14 @@ export interface NatsConfig {
 
 export interface ConsumerConfig {
   durableName: string;
+  maxDeliverAttempts: number;
 }
 
 export interface Subjects {
   email: string;
   sms: string;
+  emailDlq: string;
+  smsDlq: string;
 }
 
 // ============================================
@@ -88,4 +91,23 @@ export interface ServiceResponse {
   messageId?: string;
   error?: string;
   details?: any;
+}
+
+export interface DlqEnvelope {
+  specversion: '1.0';
+  type: string;
+  source: string;
+  id: string;
+  time: string;
+  data: {
+    kind: 'email' | 'sms';
+    originalSubject: string;
+    dlqSubject: string;
+    originalPayload: string;
+    error: string;
+    retryable: boolean;
+    failureType: 'handler_failure' | 'runtime_failure';
+    deliveryAttempts: number;
+    details?: any;
+  };
 }
