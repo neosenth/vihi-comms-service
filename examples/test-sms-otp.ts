@@ -2,10 +2,10 @@
  * Test script for sending SMS OTP via NATS
  *
  * Usage:
- *   npx ts-node examples/test-sms-otp.ts <phone> <otp>
+ *   npx ts-node examples/test-sms-otp.ts <phone> <otp> [android-app-hash]
  *
  * Example:
- *   npx ts-node examples/test-sms-otp.ts +916302982475 123456
+ *   npx ts-node examples/test-sms-otp.ts +916302982475 123456 FA+9qCX9VSu
  */
 
 import { connect, StringCodec } from 'nats';
@@ -17,12 +17,12 @@ async function sendSmsOtp() {
   const args = process.argv.slice(2);
 
   if (args.length < 2) {
-    console.error('Usage: npx ts-node examples/test-sms-otp.ts <phone> <otp>');
-    console.error('Example: npx ts-node examples/test-sms-otp.ts +916302982475 123456');
+    console.error('Usage: npx ts-node examples/test-sms-otp.ts <phone> <otp> [android-app-hash]');
+    console.error('Example: npx ts-node examples/test-sms-otp.ts +916302982475 123456 FA+9qCX9VSu');
     process.exit(1);
   }
 
-  const [recipientPhone, otp] = args;
+  const [recipientPhone, otp, androidSmsRetrieverAppHash] = args;
 
   console.log('╔═══════════════════════════════════════════╗');
   console.log('║        SMS OTP TEST - VIHI COMMS          ║');
@@ -48,6 +48,7 @@ async function sendSmsOtp() {
       templateName: 'NEOSENTH_OTP',
       data: {
         otp: otp,
+        androidSmsRetrieverAppHash,
         expiryMinutes: 5,
       },
     };
@@ -56,6 +57,7 @@ async function sendSmsOtp() {
     console.log('─────────────────────────────────────────────');
     console.log(`  Recipient:  ${recipientPhone}`);
     console.log(`  OTP:        ${otp}`);
+    console.log(`  App hash:   ${androidSmsRetrieverAppHash || '(service default)'}`);
     console.log(`  Template:   NEOSENTH_OTP`);
     console.log(`  Expiry:     5 minutes`);
     console.log(`  Message ID: ${smsMessage.messageId}`);

@@ -83,6 +83,7 @@ async function sendTestMessages() {
       templateName: 'NEOSENTH_OTP',
       data: {
         otp: smsOtp,
+        androidSmsRetrieverAppHash: process.env.TEST_ANDROID_APP_HASH,
         expiryMinutes: 5,
       },
     };
@@ -100,6 +101,7 @@ async function sendTestMessages() {
     console.log(`📱 Sending SMS notification to subject: ${subjects.sms}...`);
     console.log(`   Recipient: ${smsMessage.recipient}`);
     console.log(`   OTP: ${smsOtp}`);
+    console.log(`   App hash: ${process.env.TEST_ANDROID_APP_HASH || '(service default)'}`);
     await js.publish(subjects.sms, codec.encode(JSON.stringify(smsEvent)));
     console.log('   ✓ SMS notification sent\n');
 

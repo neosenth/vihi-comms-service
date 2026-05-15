@@ -46,6 +46,7 @@ export interface SmsNotification extends BaseNotification {
   templateName: string; // Template name (e.g., 'NEOSENTH_OTP')
   data: {
     otp?: string;
+    androidSmsRetrieverAppHash?: string;
     message?: string;
     expiryMinutes?: number;
     [key: string]: any;

@@ -13,6 +13,13 @@ import { isMockMode } from '../config/mock.config';
 interface SmsConfig {
   apiKey: string;
   baseUrl: string;
+  r1Url: string;
+  smsModule: string;
+  senderId: string;
+  peid: string;
+  ctid: string;
+  otpAppHash: string;
+  allowedOtpAppHashes: Set<string>;
 }
 
 /**
@@ -20,8 +27,8 @@ interface SmsConfig {
  * Handles sending SMS via 2Factor API
  *
  * Uses template configuration to determine which endpoint to use:
- * - OTP templates (isOtp: true): Use 2Factor OTP API endpoint
- * - Transactional templates (isOtp: false): Use 2Factor Transactional SMS API
+ * - OTP templates (isOtp: true): Build fixed Android/iOS autofill message, then use 2Factor R1 Transactional SMS API
+ * - Transactional templates (isOtp: false): Use 2Factor R1 Transactional SMS API
  */
 export class SmsService {
   private config: SmsConfig;
@@ -35,11 +42,67 @@ export class SmsService {
     return value;
   }
 
+  private static assertValidOtpAppHash(value: string, name: string): void {
+    if (!/^\S{11}$/.test(value)) {
+      throw new Error(
+        `[SMS Service] ${name} must contain 11-character Android SMS Retriever app hashes`
+      );
+    }
+  }
+
+  private static getOtpAppHashConfig(
+    mock: boolean
+  ): { defaultHash: string; allowedHashes: Set<string> } {
+    const defaultHash =
+      process.env.SMS_RETRIEVER_APP_HASH?.trim() ||
+      process.env.ANDROID_SMS_RETRIEVER_APP_HASH?.trim() ||
+      process.env.APP_HASH?.trim();
+
+    const resolvedDefaultHash = defaultHash || (mock ? 'APP_HASH' : '');
+    if (!resolvedDefaultHash) {
+      throw new Error(
+        '[SMS Service] Missing required environment variable: SMS_RETRIEVER_APP_HASH'
+      );
+    }
+
+    if (!mock) {
+      SmsService.assertValidOtpAppHash(
+        resolvedDefaultHash,
+        'SMS_RETRIEVER_APP_HASH'
+      );
+    }
+
+    const allowedHashes = new Set<string>([resolvedDefaultHash]);
+    const allowedEnv = process.env.SMS_RETRIEVER_ALLOWED_APP_HASHES?.trim();
+    if (allowedEnv) {
+      for (const hash of allowedEnv.split(',').map((entry) => entry.trim())) {
+        if (!hash) continue;
+        if (!mock) {
+          SmsService.assertValidOtpAppHash(
+            hash,
+            'SMS_RETRIEVER_ALLOWED_APP_HASHES'
+          );
+        }
+        allowedHashes.add(hash);
+      }
+    }
+
+    return { defaultHash: resolvedDefaultHash, allowedHashes };
+  }
+
   constructor() {
     const mock = isMockMode();
+    const otpAppHashConfig = SmsService.getOtpAppHashConfig(mock);
     this.config = {
       apiKey: mock ? (process.env.TWO_FACTOR_API_KEY || 'mock-api-key') : SmsService.requireEnv('TWO_FACTOR_API_KEY'),
       baseUrl: process.env.TWO_FACTOR_BASE_URL || 'https://2factor.in/API/V1',
+      r1Url: process.env.TWO_FACTOR_R1_URL || 'https://2factor.in/API/R1/',
+      smsModule: process.env.TWO_FACTOR_SMS_MODULE || 'TRANS_SMS',
+      senderId: process.env.TWO_FACTOR_SENDER_ID || 'NEOSNT',
+      peid: mock ? (process.env.TWO_FACTOR_PEID || 'mock-peid') : SmsService.requireEnv('TWO_FACTOR_PEID'),
+      ctid: mock ? (process.env.TWO_FACTOR_CTID || 'mock-ctid') : SmsService.requireEnv('TWO_FACTOR_CTID'),
+      otpAppHash: otpAppHashConfig.defaultHash,
+      allowedOtpAppHashes: otpAppHashConfig.allowedHashes,
     };
 
     this.axiosInstance = axios.create({
@@ -140,6 +203,32 @@ export class SmsService {
       );
     }
 
+    if (templateConfig.isOtp && !/^\d{6}$/.test(notification.data.otp!)) {
+      return this.createErrorResponse(
+        `OTP must be a 6-digit code for OTP template '${notification.templateName}'`,
+        notification.recipient,
+        {
+          errorType: 'SMS_VALIDATION_ERROR',
+          templateName: notification.templateName,
+          invalidField: 'otp',
+        }
+      );
+    }
+
+    const requestedOtpAppHash = notification.data.androidSmsRetrieverAppHash?.trim();
+    const resolvedOtpAppHash = requestedOtpAppHash || this.config.otpAppHash;
+    if (templateConfig.isOtp && !this.config.allowedOtpAppHashes.has(resolvedOtpAppHash)) {
+      return this.createErrorResponse(
+        `Android SMS Retriever app hash is not allowlisted for OTP template '${notification.templateName}'`,
+        notification.recipient,
+        {
+          errorType: 'SMS_VALIDATION_ERROR',
+          templateName: notification.templateName,
+          invalidField: 'androidSmsRetrieverAppHash',
+        }
+      );
+    }
+
     if (!templateConfig.isOtp && !notification.data.message) {
       return this.createErrorResponse(
         `Message content is required for transactional SMS template '${notification.templateName}'`,
@@ -158,10 +247,15 @@ export class SmsService {
     try {
       let response;
 
-      // Use OTP endpoint for OTP templates, transactional for others
+      // OTP templates use the fixed autofill body; all SMS sends go through the transactional endpoint.
       if (templateConfig.isOtp) {
-        console.log('[SMS Service] Using OTP endpoint');
-        response = await this.sendOtpSms(phoneNumber, notification.data.otp!, templateConfig.file);
+        console.log('[SMS Service] Using OTP autofill transactional endpoint');
+        response = await this.sendOtpAutofillSms(
+          phoneNumber,
+          notification.data.otp!,
+          templateConfig.file,
+          resolvedOtpAppHash
+        );
       } else {
         console.log('[SMS Service] Using Transactional SMS endpoint');
         response = await this.sendTransactionalSms(
@@ -175,7 +269,7 @@ export class SmsService {
         messageId: notification.messageId,
         recipient: notification.recipient,
         status: response.Status,
-        endpoint: templateConfig.isOtp ? 'OTP' : 'Transactional',
+        endpoint: templateConfig.isOtp ? 'OTP_AUTOFILL_TRANSACTIONAL' : 'Transactional',
       });
 
       return {
@@ -197,42 +291,56 @@ export class SmsService {
   }
 
   /**
-   * Send OTP SMS using 2Factor OTP API
-   * Endpoint: GET /API/V1/{api_key}/SMS/{phone_number}/{otp}/{template_name}
+   * Build the fixed cross-platform OTP autofill message.
    */
-  private async sendOtpSms(
-    phoneNumber: string,
-    otp: string,
-    twoFactorTemplateName: string
-  ): Promise<any> {
-    const url = `/${this.config.apiKey}/SMS/${phoneNumber}/${otp}/${twoFactorTemplateName}`;
-
-    console.log('[SMS Service] OTP API request issued');
-
-    const response = await this.axiosInstance.get(url);
-    return response.data;
+  private buildOtpAutofillMessage(otp: string, appHash: string): string {
+    return `Use ${otp} as one-time password to verify your mobile number with Neosenth.\n${appHash}\n@neosenth.com #${otp}`;
   }
 
   /**
-   * Send transactional SMS using 2Factor Transactional API
-   * Endpoint: POST /API/V1/{api_key}/ADDON_SERVICES/SEND/TSMS
+   * Send OTP SMS using the exact Android SMS Retriever and iOS domain-bound format.
+   */
+  private async sendOtpAutofillSms(
+    phoneNumber: string,
+    otp: string,
+    senderName: string,
+    appHash: string
+  ): Promise<any> {
+    console.log('[SMS Service] OTP autofill SMS API request issued');
+    return this.sendTransactionalSms(
+      phoneNumber,
+      this.buildOtpAutofillMessage(otp, appHash),
+      senderName
+    );
+  }
+
+  /**
+   * Send transactional SMS using 2Factor R1 Transactional SMS API.
+   * Endpoint: POST https://2factor.in/API/R1/
    */
   private async sendTransactionalSms(
     phoneNumber: string,
     message: string,
     templateName: string
   ): Promise<any> {
-    const url = `/${this.config.apiKey}/ADDON_SERVICES/SEND/TSMS`;
-
-    const payload = {
-      From: templateName,
-      To: phoneNumber,
-      Msg: message,
-    };
+    const payload = new URLSearchParams({
+      module: this.config.smsModule,
+      apikey: this.config.apiKey,
+      to: phoneNumber,
+      from: this.config.senderId || templateName,
+      msg: message,
+      peid: this.config.peid,
+      ctid: this.config.ctid,
+    });
 
     console.log(`[SMS Service] Transactional SMS API request`);
 
-    const response = await this.axiosInstance.post(url, payload);
+    const response = await axios.post(this.config.r1Url, payload, {
+      timeout: 10000,
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+    });
     return response.data;
   }
 

@@ -52,12 +52,18 @@ A lightweight, production-ready NATS JetStream consumer service for handling ema
   "templateName": "NEOSENTH_OTP",
   "data": {
     "otp": "123456",
-    "expiryMinutes": 10
+    "androidSmsRetrieverAppHash": "FA+9qCX9VSu"
   }
 }
 ```
 
-**Result:** SMS text message via 2Factor API: "Your OTP is 123456. Valid for 10 minutes. - NEOSENTH"
+**Result:** SMS text message via 2Factor API:
+
+```text
+Use 123456 as one-time password to verify your mobile number with Neosenth.
+{SMS_RETRIEVER_APP_HASH}
+@neosenth.com #123456
+```
 
 ### Available Templates
 
@@ -71,7 +77,8 @@ Located in `src/templates/email/`:
 ### Template Variables
 
 **OTP Template:**
-- `otp` (required), `userName`, `companyName`, `expiryMinutes`
+- Email: `otp` (required), `userName`, `companyName`, `expiryMinutes`
+- SMS: `otp` (required), `androidSmsRetrieverAppHash` (optional). If present, the hash must exist in `SMS_RETRIEVER_ALLOWED_APP_HASHES`; otherwise the service uses `SMS_RETRIEVER_APP_HASH`.
 
 **Welcome Template:**
 - `userName` (required), `companyName`, `verificationLink`
@@ -109,6 +116,38 @@ nats --server nats://localhost:4222 stream add NOTIFICATION_COMMANDS \
 # Start service
 npm run dev
 ```
+
+### SMS OTP Autofill Configuration
+
+OTP SMS messages are built by the comms service with this exact body:
+
+```text
+Use {OTP} as one-time password to verify your mobile number with Neosenth.
+{APP_HASH}
+@neosenth.com #{OTP}
+```
+
+Environment variables:
+
+- `TWO_FACTOR_R1_URL` is the 2Factor endpoint, normally `https://2factor.in/API/R1/`.
+- `TWO_FACTOR_SMS_MODULE` is `TRANS_SMS`.
+- `TWO_FACTOR_SENDER_ID` is `NEOSNT`.
+- `TWO_FACTOR_PEID` is `1201176501431605595`.
+- `TWO_FACTOR_CTID` is `1207177740894917588`.
+- `SMS_RETRIEVER_APP_HASH` is the default 11-character Android SMS Retriever app hash for this deployment.
+- `SMS_RETRIEVER_ALLOWED_APP_HASHES` is an optional comma-separated allowlist of 11-character hashes that clients may request.
+
+The default hash is always allowlisted automatically. Add debug, internal testing, and Play signing hashes to the allowlist for the relevant environment so the app can send its current hash and the backend can validate it before sending SMS.
+
+2Factor receives the SMS as a `POST` to `https://2factor.in/API/R1/` with form-encoded fields:
+
+- `module=TRANS_SMS`
+- `apikey={TWO_FACTOR_API_KEY}`
+- `to={phone_without_plus}`
+- `from=NEOSNT`
+- `msg={fixed_sms_body}`
+- `peid=1201176501431605595`
+- `ctid=1207177740894917588`
 
 ## Available Scripts
 
@@ -177,6 +216,7 @@ await js.publish('vihi.notification.sms.commands.v1', codec.encode(JSON.stringif
       templateName: 'NEOSENTH_OTP',
       data: {
         otp: '123456',
+        androidSmsRetrieverAppHash: 'FA+9qCX9VSu',
         expiryMinutes: 10
       }
     }
@@ -206,10 +246,11 @@ The consumer renders beautiful HTML emails with:
 - 📱 Mobile-responsive design
 
 ### SMS Output
-Simple, clear text messages:
+Fixed Android/iOS OTP autofill text:
 ```
-Your OTP is 123456. Valid for 10 minutes.
-- NEOSENTH
+Use 123456 as one-time password to verify your mobile number with Neosenth.
+{SMS_RETRIEVER_APP_HASH}
+@neosenth.com #123456
 ```
 
 ## Architecture

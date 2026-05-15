@@ -175,28 +175,22 @@ export const emailTemplates: Record<string, TemplateConfig> = {
  * The 'file' field contains the 2Factor template name/ID.
  *
  * Template types:
- * - OTP templates (isOtp: true): Use 2Factor OTP API endpoint
+ * - OTP templates (isOtp: true): Build the fixed OTP autofill message and use 2Factor R1 Transactional SMS API
  * - Transactional templates (isOtp: false): Use 2Factor Transactional SMS API
  */
 export const smsTemplates: Record<string, TemplateConfig & { isOtp: boolean }> = {
   NEOSENTH_OTP: {
     name: 'NEOSENTH_OTP',
-    file: 'NEOSENTH_OTP', // 2Factor OTP template name
-    description: 'SMS OTP template - used for all SMS OTPs (verification, set phone, password change)',
-    isOtp: true, // Uses 2Factor OTP endpoint
+    file: 'NEOSNT', // 2Factor sender ID fallback
+    description:
+      'SMS OTP autofill template. Exact body: "Use {OTP} as one-time password to verify your mobile number with Neosenth.\\n{APP_HASH}\\n@neosenth.com #{OTP}"',
+    isOtp: true, // Builds the fixed autofill body in sms.service.ts
     variables: [
       {
         name: 'otp',
         type: 'string',
         required: true,
         description: 'The one-time password code to send',
-      },
-      {
-        name: 'expiryMinutes',
-        type: 'number',
-        required: false,
-        defaultValue: 10,
-        description: 'OTP expiry time in minutes (for display in message)',
       },
     ],
   },
@@ -281,7 +275,7 @@ export const getSmsRequiredVariables = (templateName: string): string[] => {
 };
 
 /**
- * Check if an SMS template is an OTP template (uses OTP endpoint)
+ * Check if an SMS template is an OTP template.
  */
 export const isSmsOtpTemplate = (templateName: string): boolean => {
   const config = smsTemplates[templateName];
