@@ -128,7 +128,7 @@ async function main(): Promise<void> {
   const codec = StringCodec();
   const nc: NatsConnection = await connect({
     servers: natsConfig.servers,
-    token: natsConfig.authToken,
+    ...(natsConfig.authToken ? { token: natsConfig.authToken } : {}),
     name: `${natsConfig.name}-redrive`,
     timeout: natsConfig.timeout,
     maxReconnectAttempts: natsConfig.maxReconnectAttempts,

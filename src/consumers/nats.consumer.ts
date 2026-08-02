@@ -41,7 +41,7 @@ export class NatsConsumerService {
     try {
       this.nc = await connect({
         servers: natsConfig.servers,
-        token: natsConfig.authToken,
+        ...(natsConfig.authToken ? { token: natsConfig.authToken } : {}),
         name: natsConfig.name,
         timeout: natsConfig.timeout,
         maxReconnectAttempts: natsConfig.maxReconnectAttempts,
