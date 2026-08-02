@@ -1,5 +1,9 @@
 # Build stage
-FROM node:22-alpine3.23 AS builder
+#
+# Debian (glibc), not Alpine (musl): the packed single-container image assembles
+# this service by copying dist/ and node_modules out of this image into a
+# Debian-based runtime, and musl-linked artefacts cannot be moved across.
+FROM node:22-bookworm-slim AS builder
 
 # Set working directory
 WORKDIR /app
@@ -17,14 +21,15 @@ COPY . .
 RUN npm run build
 
 # Production stage
-FROM node:22-alpine3.23
+FROM node:22-bookworm-slim
 
 # Install dumb-init for proper signal handling
-RUN apk add --no-cache dumb-init
+RUN apt-get update && apt-get install -y --no-install-recommends dumb-init && \
+    rm -rf /var/lib/apt/lists/*
 
 # Create non-root user
-RUN addgroup -g 1001 -S vihi && \
-    adduser -u 1001 -S vihi -G vihi
+RUN groupadd --system --gid 1001 vihi && \
+    useradd --system --uid 1001 --gid vihi vihi
 
 # Set working directory
 WORKDIR /app
